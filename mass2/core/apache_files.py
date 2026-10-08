@@ -474,6 +474,33 @@ def copy_experiment_state(base_dir: Path | str, output: Path | str) -> None:
         shutil.copy(src, dst)
 
 
+def write_configuration_toml(
+    path: Path | str,
+    timebase: float,
+    nsamples: int,
+    npresamples: int,
+    channels: Iterable[int],
+    subframediv: int | None,
+    program: str = "ljh2arrow script",
+) -> None:
+    """Write the ``*_configuration.toml`` that describes a folder of raw Arrow files (see `load_channel_metadata_from_toml`)."""
+    lines = [
+        "# ===============================================================",
+        f"# TOML file created by {program}",
+        f"# created at {time.ctime()}",
+        "# ===============================================================",
+        "",
+        "Datecode = 'unknown'",
+        f"Timebase = {timebase}",
+        f"Nsamples = {nsamples}",
+        f"Npresamples = {npresamples}",
+        f"Channels = {list(channels)}",
+    ]
+    if subframediv is not None:  # TOML has no null
+        lines.append(f"SubFrameDivisions = {subframediv}")
+    Path(path).write_text("\n".join(lines) + "\n", encoding="ascii")
+
+
 def translate_ljh_files(args: argparse.Namespace) -> None:
     """Translate ``*_chan*.ljh`` files into Arrow IPC files plus a TOML configuration file.
 
@@ -512,22 +539,7 @@ def translate_ljh_files(args: argparse.Namespace) -> None:
     print(f"Writing {out_path}")
     if not args.dry_run:
         ljh = list(ljhfiles.values())[0]
-        datecode = "unknown"
-        with open(out_path, "wt", encoding="ascii") as f:
-            for line in [
-                "# ===============================================================",
-                "# TOML file created by ljh2arrow script",
-                f"# created at {time.ctime()}",
-                "# ===============================================================",
-                "",
-                f"Datecode = '{datecode}'",
-                f"Timebase = {ljh.timebase}",
-                f"Nsamples = {ljh.nsamples}",
-                f"Npresamples = {ljh.npresamples}",
-                f"Channels = {list(ljhfiles.keys())}",
-                f"SubFrameDivisions = {ljh.subframediv}",
-            ]:
-                f.write(line + "\n")
+        write_configuration_toml(out_path, ljh.timebase, ljh.nsamples, ljh.npresamples, list(ljhfiles), ljh.subframediv)
 
     if args.mix:
         mix_ljh_arrow(ljhfiles, args)
