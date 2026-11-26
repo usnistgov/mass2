@@ -12,8 +12,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pylab as plt
 import scipy as sp
+import sys
 import tempfile
-import uuid
 import matplotlib.figure
 
 from collections.abc import Callable, Iterable
@@ -27,6 +27,12 @@ from typing import Any, Literal
 
 import mass2
 from mass2.mathstat.toeplitz import levinson_durbin
+
+
+if sys.version_info >= (3, 14):
+    from uuid import uuid7
+else:
+    from uuid6 import uuid7
 
 
 def calc_discontinuous_autocorrelation(data: ArrayLike, max_excursion: int = 1000) -> NDArray:
@@ -491,7 +497,7 @@ class ARNoiseWhitener:
         self.n_sequences = int(n_sequences)
         self.sequence_length = int(seq_length)
         self.label = str(label)
-        self.model_id = str(model_id) if model_id is not None else str(uuid.uuid4())
+        self.model_id = str(model_id) if model_id is not None else str(uuid7())
         self.created_at = datetime.now(UTC).isoformat()
         self.metadata: dict[str, Any] = dict(metadata) if metadata is not None else {}
 

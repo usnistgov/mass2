@@ -37,6 +37,7 @@ dependencies = [
     "tornado", # for matplotlib plots in Marimo
     "tzlocal",
     "uncertainties",
+    "uuid6; python_version < '3.14'",  # uuid7 is in std library for python 3.14+, but need uuid6 package for earlier versions
     "xraydb",
 ]
 
