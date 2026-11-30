@@ -4,29 +4,23 @@ Algorithms to analyze noise data.
 
 from __future__ import annotations
 
-import warnings
 import json
 import os
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pylab as plt
-import scipy as sp
 import sys
 import tempfile
 import matplotlib.figure
 
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from datetime import datetime, UTC
-from numpy import ndarray
 from numpy.typing import NDArray, ArrayLike
 from pathlib import Path
-from scipy import signal
+from scipy import signal, linalg
 from typing import Any, Literal
-
-import mass2
-from mass2.mathstat.toeplitz import levinson_durbin
 
 
 if sys.version_info >= (3, 14):
@@ -35,338 +29,491 @@ else:
     from uuid6 import uuid7
 
 
-def calc_discontinuous_autocorrelation(data: ArrayLike, max_excursion: int = 1000) -> NDArray:
-    """Calculate the autocorrelation of the input data, assuming the rows of the array are NOT
-    continuous in time.
+class NoiseModel(ABC):
+    """Abstract interface for parametric or empirical noise models and whiteners."""
 
-    Parameters
-    ----------
-    data : ArrayLike
-        A 2D array of noise data. Shape is `(ntraces, nsamples)`.
-    max_excursion : int, optional
-        _description_, by default 1000
+    @property
+    @abstractmethod
+    def sample_rate(self) -> float:
+        """Sampling frequency in Hz."""
 
-    Returns
-    -------
-    NDArray
-        The mean autocorrelation of the rows ("traces") in the input `data`, from lags `[0, nsamples-1]`,
-        corrected for the bias of removing each trace's mean. It is fixed only up to a constant on all lags,
-        chosen to make it positive definite. If no constant does that, a warning is issued and the biased
-        estimate is returned.
-    """
-    data = np.asarray(data)
-    ntraces, nsamples = data.shape
-    nfft = sp.fft.next_fast_len(2 * nsamples - 1, real=True)
-    power = np.zeros(nfft // 2 + 1, dtype=float)
+    @property
+    @abstractmethod
+    def pulse_length(self) -> int:
+        """Nominal pulse record length `p`."""
 
-    traces_used = 0
-    for i in range(0, ntraces, 100):
-        pulses = data[i : i + 100] - data[i : i + 100].mean(axis=1, keepdims=True)
-        pulses = pulses[~(np.abs(pulses).max(axis=1) > max_excursion)]
-        power += (np.abs(sp.fft.rfft(pulses, n=nfft)) ** 2).sum(axis=0)
-        traces_used += len(pulses)
+    @property
+    @abstractmethod
+    def project_offset(self) -> bool:
+        """Whether the noise model projects out any constant offset."""
 
-    if traces_used == 0:
-        raise ValueError("Apparently all noise traces had large excursions from baseline, so no autocorrelation was computed")
-    return _unbiased_autocorrelation(sp.fft.irfft(power, n=nfft)[:nsamples] / traces_used, nsamples)
+    @property
+    @abstractmethod
+    def welch_psd(self) -> tuple[np.ndarray, np.ndarray]:
+        """Direct Welch-windowed one-sided power spectral density estimate.
 
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            - `freqs`: 1D frequency array in Hz.
+            - `psd`: 1D one-sided power spectral density array in units² / Hz.
+        """
 
-def _unbias_mean_removed_lag_sums(lag_sums: NDArray) -> NDArray:
-    """Return the autocorrelation r whose expected lag sums, with each record's mean removed, are `lag_sums`.
+    @abstractmethod
+    def model_autocorrelation(self, n_lags: int, normalize: bool = True) -> np.ndarray:
+        """Evaluate the model autocovariance or normalized autocorrelation out to `n_lags`.
 
-    E[lag sum k] = sum_{i<N-k} (r_k - u_i - u_{i+k} + m), with u_i = (1/N) sum_j r_|i-j| and m = mean(u).
-    This is linear in r and is solved for r by GMRES, each product costing O(N) with cumulative sums
-    (u is symmetric, so both u sums are cumsum(u)[N-k]). A constant on all lags drops out, so r is fixed only
-    up to a constant, which mass2's filters ignore (they fit a constant baseline). The term `weights * sum(r)`
-    selects sum(r) = 0; `_unbiased_autocorrelation` then chooses the constant to make R positive definite.
-    """
-    n = len(lag_sums)
-    npairs = n - np.arange(n)
-    weights = np.where(npairs == n, 1.0, 2.0)
+        Parameters
+        ----------
+        n_lags : int
+            Number of lags `0 .. n_lags - 1` to compute (`n_lags >= 1`).
+        normalize : bool, optional
+            If `True`, return normalized autocorrelation `rho[k] = gamma[k] / gamma[0]`
+            (with `rho[0] == 1.0`). If `False`, return calibrated autocovariance `gamma[k]`
+            in data units², by default True
 
-    def expected_lag_sums(r: NDArray) -> NDArray:
-        r = np.ravel(r)
-        cumsum_r = np.concatenate(([0.0], np.cumsum(r)))
-        u = (cumsum_r[1:] + cumsum_r[n:0:-1] - r[0]) / n
-        cumsum_u = np.concatenate(([0.0], np.cumsum(u)))
-        m = cumsum_u[-1] / n
-        return npairs * (r + m) - 2 * cumsum_u[npairs] + weights * r.sum()
+        Returns
+        -------
+        np.ndarray
+            1D array of shape `(n_lags,)`.
+        """
 
-    operator = sp.sparse.linalg.LinearOperator((n, n), matvec=expected_lag_sums, dtype=float)
-    preconditioner = sp.sparse.linalg.LinearOperator((n, n), matvec=lambda x: np.ravel(x) / npairs, dtype=float)
-    r, info = sp.sparse.linalg.gmres(
-        operator, lag_sums, x0=lag_sums / npairs, M=preconditioner, rtol=1e-12, atol=0.0, restart=100, maxiter=20
-    )
-    if info != 0 or not np.linalg.norm(expected_lag_sums(r) - lag_sums) <= 1e-11 * np.linalg.norm(lag_sums):
-        warnings.warn(f"Unbiasing the noise autocorrelation did not converge ({info=}); using the biased estimate", stacklevel=4)
-        return lag_sums / n
-    return r
+    @abstractmethod
+    def model_psd(self, n_freq_bins: int) -> tuple[np.ndarray, np.ndarray]:
+        """Evaluate the one-sided model power spectral density on a grid of `n_freq_bins` bins.
 
+        Parameters
+        ----------
+        n_freq_bins : int
+            Number of one-sided frequency bins (`n_freq_bins >= 2`), spanning `[0, sample_rate / 2]`.
+            Corresponds to a real-FFT length of `nfft = 2 * (n_freq_bins - 1)`.
 
-def _unbiased_autocorrelation(lag_sums: NDArray, n_lags: int) -> NDArray:
-    r = _unbias_mean_removed_lag_sums(lag_sums)[:n_lags]
-    f, is_pd = levinson_durbin(r, check_pd=True)
-    if is_pd:
-        return r
-    s = np.cumsum(f)
-    inv_r_sum = (s @ s - (s[-1] - s) @ (s[-1] - s)) / f[0]
-    if inv_r_sum < 0 and levinson_durbin(r - 2 / inv_r_sum, check_pd=True)[1]:
-        return r - 2 / inv_r_sum
-    warnings.warn("The unbiased noise autocorrelation is not positive definite; using the biased estimate", stacklevel=3)
-    return lag_sums[:n_lags] / len(lag_sums)
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            - `freqs`: 1D frequency array in Hz of shape `(n_freq_bins,)`.
+            - `psd`: 1D one-sided power spectral density array of shape `(n_freq_bins,)`.
+        """
 
+    @abstractmethod
+    def whiten(self, y: ArrayLike) -> np.ndarray:
+        """Apply the noise whitening operator to a 1D vector or 2D matrix of column vectors.
 
-def calc_continuous_autocorrelation(data: ArrayLike, n_lags: int, max_excursion: int = 1000, block_starts: ArrayLike = ()) -> NDArray:
-    """Calculate the autocorrelation of the input data, assuming the entire array is continuous.
+        Parameters
+        ----------
+        y : ArrayLike
+            Input record(s) of shape `(pulse_length,)` or `(pulse_length, n_vectors)`.
 
-    Parameters
-    ----------
-    data : ArrayLike
-        Data to be autocorrelated. Arrays of 2+ dimensions will be converted to a 1D array via `.ravel()`.
-    n_lags : int
-        Compute the autocorrelation for lags in the range `[0, n_lags-1]`.
-    max_excursion : int, optional
-        Chunks of data with max absolute excursion from the mean this large will be excluded from the calculation, by default 1000
-    block_starts : ArrayLike, optional
-        Indices into the raveled `data` where a new continuous block starts; no chunk spans two blocks,
-        by default () (all data are one continuous block)
+        Returns
+        -------
+        np.ndarray
+            Whitened array with the exact same shape as `y`.
+        """
 
-    Returns
-    -------
-    NDArray
-        The autocorrelation array, corrected for the bias of removing each chunk's mean, as in
-        `calc_discontinuous_autocorrelation`.
+    def model_covariance(self, n_lags: int | None = None) -> np.ndarray:
+        """Materialize the symmetric Toeplitz model covariance matrix `R` of shape `(n_lags, n_lags)`.
 
-    Raises
-    ------
-    ValueError
-        If the data are too short to provide the requested number of lags, or the data contain apparent pulses.
-    """
-    data = np.asarray(data).ravel()
-    n_data = len(data)
-    assert n_lags < n_data
+        Parameters
+        ----------
+        n_lags : int | None, optional
+            Matrix dimension; defaults to `self.pulse_length` when `None`, by default None
 
-    # When there are 10 million data points and only 10,000 lags wanted,
-    # it's hugely inefficient to compute the full autocorrelation, especially
-    # in memory.  Instead, compute it on chunks twice the length of the desired
-    # correlation, and average.
-    CHUNK_MULTIPLE = 2
-    chunksize = CHUNK_MULTIPLE * n_lags
-    blocks = np.split(data, np.asarray(block_starts, dtype=int))
-    datachunks = np.concatenate([b[: len(b) // chunksize * chunksize].reshape(-1, chunksize) for b in blocks])
-    if len(datachunks) == 0:
-        msg = f"There are too few data values ({n_data=}) to compute at least {n_lags} lags."
-        raise ValueError(msg)
+        Returns
+        -------
+        np.ndarray
+            Symmetric Toeplitz covariance matrix `R` of shape `(n_lags, n_lags)`.
+        """
+        size = self.pulse_length if n_lags is None else int(n_lags)
+        gamma = self.model_autocorrelation(size, normalize=False)
+        return linalg.toeplitz(gamma)
 
-    # Be sure to pad chunksize samples by AT LEAST chunksize - 1 zeros, to prevent
-    # unwanted wraparound in the autocorrelation.
-    # padded_data is what we do DFT/InvDFT on; ac is the unnormalized output.
-    nfft = sp.fft.next_fast_len(2 * chunksize - 1)
-    padded_data = np.zeros(nfft, dtype=float)
+    def variance_of_linear_combination(self, M: ArrayLike) -> np.ndarray:
+        """Compute the model noise covariance `M.T @ R @ M` for linear projection matrix `M`.
 
-    ac = np.zeros(chunksize, dtype=float)
+        Evaluates the quadratic form without materializing the dense `N x N` covariance matrix `R`
+        by applying the Toeplitz autocovariance `gamma` via FFT convolution in `O(n_cols * N log N)` time.
 
-    entries = 0
+        Parameters
+        ----------
+        M : ArrayLike
+            1D vector of shape `(N,)` or 2D matrix of column vectors of shape `(N, n_cols)`
+            where `N >= 1` (`N` may be equal to, smaller than, or larger than `pulse_length`).
 
-    for chunk in datachunks:
-        padded_data[:chunksize] = chunk - chunk.mean()
-        if np.abs(padded_data).max() > max_excursion:
-            continue
+        Returns
+        -------
+        np.ndarray
+            Scalar 0D array (when `M` is 1D) or 2D covariance matrix `M.T @ R @ M` of shape
+            `(n_cols, n_cols)` (when `M` is 2D).
 
-        ft = sp.fft.rfft(padded_data, n=nfft)
-        ft[0] = 0  # this redundantly removes the mean of the data set
-        power = (ft * ft.conj()).real
-        acsum = sp.fft.irfft(power, n=nfft)
-        ac += acsum[:chunksize]
-        entries += 1
-
-    if entries == 0:
-        raise ValueError("Apparently all 'noise' chunks had large excursions from baseline, so no autocorrelation was computed")
-
-    return _unbiased_autocorrelation(ac / entries, n_lags)
-
-
-def calc_autocorrelation_times(n: int, dt: float) -> NDArray:
-    """Compute the timesteps for an autocorrelation function
-
-    Parameters
-    ----------
-    n : int
-        Number of lags
-    dt : float
-        Sample time
-
-    Returns
-    -------
-    NDArray
-        The time delays for each lag
-    """
-    return np.arange(n) * dt
-
-
-def noise_psd_periodogram(
-    data: ndarray,
-    dt: float,
-    window: ndarray | str = "boxcar",
-) -> NoiseResult:
-    """Compute the noise power spectral density using scipy's periodogram function and the autocorrelation."""
-    f, Pxx = sp.signal.periodogram(data - np.mean(data), fs=1 / dt, window=window, axis=-1, detrend=False)
-    # len(f) = data.shape[1]//2+1
-    # Pxx[i, j] is the PSD at frequency f[j] for the i‑th trace data[i, :]
-    Pxx_mean = np.mean(Pxx, axis=0)
-    # Pxx_mean[j] is the averaged PSD at frequency f[j] over all traces
-    autocorr_vec = calc_discontinuous_autocorrelation(data)
-    return NoiseResult(psd=Pxx_mean, autocorr_vec=autocorr_vec, frequencies=f)
-
-
-def calc_noise_result(
-    data: ArrayLike,
-    dt: float,
-    continuous: bool,
-    window: Callable | None = None,
-    skip_autocorr_if_length_over: int = 100_000,
-    block_starts: ArrayLike = (),
-) -> NoiseResult:
-    """Analyze the noise as Mass has always done.
-
-    * Compute autocorrelation with a lower noise at longer lags when data are known to be continuous
-    * Subtract the mean before computing the power spectrum
-
-    Parameters
-    ----------
-    data : ArrayLike
-        A 2d array of noise data, of shape `(npulses, nsamples)`
-    dt : float
-        Periodic sampling time, in seconds
-    continuous : bool
-        Whether the "pulses" in the `data` array are continuous in time
-    window : callable, optional
-        A function to compute a data window (or if None, no windowing), by default None
-    block_starts : ArrayLike, optional
-        Indices of the records that start a new continuous block (e.g. after dropped records); when `continuous`,
-        records of different blocks are never joined, by default () (all records are one continuous block)
-
-    Returns
-    -------
-    NoiseResult
-        The derived noise spectrum and autocorrelation
-    """
-    data = np.asarray(data)
-    data_zeromean = data - np.mean(data)
-    (n_pulses, nsamples) = data_zeromean.shape
-    blocks = np.split(data_zeromean, np.asarray(block_starts, dtype=int))
-    if continuous:
-        m = nsamples // 2
-        spec = mass2.mathstat.power_spectrum.PowerSpectrum(m, dt=dt)
-        for block in blocks:
-            for i in range(2 * len(block) - 1):
-                spec.addDataSegment(block.ravel()[i * m : (i + 2) * m], window=window)
-        f_mass, psd_mass = spec.frequencies(), spec.spectrum()
-    else:
-        spec = mass2.mathstat.power_spectrum.PowerSpectrum(nsamples // 2, dt=dt)
-        for record in data_zeromean:
-            spec.addDataSegment(record[: 2 * (nsamples // 2)], window=window)
-        f_mass, psd_mass = spec.frequencies(), spec.spectrum()
-    if nsamples <= skip_autocorr_if_length_over:
-        if continuous and max(len(block) for block in blocks) >= 2:
-            starts = np.asarray(block_starts, dtype=int) * nsamples
-            autocorr_vec = calc_continuous_autocorrelation(data_zeromean.ravel(), n_lags=nsamples, block_starts=starts)
+        Raises
+        ------
+        ValueError
+            If `M` is not 1D or 2D, or has zero rows.
+        """
+        M_arr = np.asarray(M, dtype=np.float64)
+        is_1d = M_arr.ndim == 1
+        if is_1d:
+            M_2d = M_arr[:, None]
+        elif M_arr.ndim == 2:
+            M_2d = M_arr
         else:
-            autocorr_vec = calc_discontinuous_autocorrelation(data_zeromean)
-    else:
-        print(
-            """warning: noise_psd_mass skipping autocorrelation calculation for long traces,
-            use skip_autocorr_if_length_over argument to override this"""
+            raise ValueError(f"`M` must be 1D or 2D, got shape {M_arr.shape}.")
+
+        N, _ = M_2d.shape
+        if N < 1:
+            raise ValueError("`M` must have at least 1 row.")
+
+        gamma = self.model_autocorrelation(N, normalize=False)
+        if N == 1:
+            cov = (M_2d.T @ M_2d) * gamma[0]
+            return cov[0, 0] if is_1d else cov
+
+        # Embed symmetric Toeplitz R in a circulant vector c of length >= 2*N - 1
+        c = np.concatenate([gamma, gamma[N - 1 : 0 : -1]])
+        nfft = 1 << int(np.ceil(np.log2(len(c))))
+        if nfft > len(c):
+            c_pad = np.zeros(nfft, dtype=np.float64)
+            c_pad[:N] = gamma
+            c_pad[nfft - N + 1 :] = gamma[N - 1 : 0 : -1]
+            c = c_pad
+
+        spec_c = np.fft.rfft(c)
+        RM = np.fft.irfft(spec_c[:, None] * np.fft.rfft(M_2d, n=nfft, axis=0), n=nfft, axis=0)[:N, :]
+        cov = M_2d.T @ RM
+        return cov[0, 0] if is_1d else cov
+
+    @abstractmethod
+    def _apply_W_transpose(self, V: np.ndarray) -> np.ndarray:
+        """Apply the transpose of the whitening operator `W^T` to column vectors of shape `(pulse_length, n_cols)`."""
+
+    def optimal_fitter(self, M: np.ndarray, rcond: float | None = None) -> np.ndarray:
+        """Compute the matrix-free optimal linear fitter `F = pinv(W M) @ W`.
+
+        Multiplying `F @ y` yields the Generalized Least Squares (GLS) parameter estimates
+        `beta_hat` for a single pulse vector `y` of shape `(pulse_length,)` or a 2D batch
+        of column vectors `Y` of shape `(pulse_length, n_pulses)`.
+
+        Parameters
+        ----------
+        M : np.ndarray
+            1D model vector of shape `(pulse_length,)` or 2D model matrix of shape
+            `(pulse_length, n_components)` whose columns are the linear model components
+            (`n_components >= 1`).
+        rcond : float | None, optional
+            Cutoff ratio for small singular values passed to `np.linalg.pinv(W M)`. When
+            `None`, defaults to `100.0 * max(WM.shape) * np.finfo(np.float64).eps` so `float64`
+            roundoff from constant-offset projection is cleanly truncated, by default None
+
+        Returns
+        -------
+        np.ndarray
+            1D fitter vector of shape `(pulse_length,)` when `M` is 1D, or 2D fitter matrix
+            `F` of shape `(n_components, pulse_length)` when `M` is 2D.
+
+        Raises
+        ------
+        ValueError
+            If `M` is not 1D or 2D, its first dimension does not equal `self.pulse_length`, or
+            a 2D matrix has zero columns.
+        """
+        M_arr = np.asarray(M, dtype=np.float64)
+        is_1d = M_arr.ndim == 1
+        if is_1d:
+            if M_arr.shape[0] != self.pulse_length:
+                raise ValueError(f"Model vector M has shape {M_arr.shape}, want shape ({self.pulse_length},).")
+            M_2d = M_arr[:, None]
+        elif M_arr.ndim == 2:
+            if M_arr.shape[0] != self.pulse_length or M_arr.shape[1] < 1:
+                raise ValueError(
+                    f"Model matrix M has shape {M_arr.shape}, want shape ({self.pulse_length}, n_components) with n_components >= 1."
+                )
+            M_2d = M_arr
+        else:
+            raise ValueError(
+                f"Model M has shape {M_arr.shape}, want 1D ({self.pulse_length},) or 2D ({self.pulse_length}, n_components)."
+            )
+        WM = self.whiten(M_2d)
+        effective_rcond = 100.0 * max(WM.shape) * float(np.finfo(np.float64).eps) if rcond is None else rcond
+        pinv_WM = np.linalg.pinv(WM, rcond=effective_rcond)
+        return self._apply_W_transpose(pinv_WM.T).T
+
+    @abstractmethod
+    def with_pulse_length(
+        self,
+        pulse_length: int,
+        label: str | None = None,
+        model_id: str | None = None,
+    ) -> NoiseModel:
+        """Return a new `NoiseModel` configured for a different target pulse length.
+        Ideally, require less setup than the original constructin.
+
+        Parameters
+        ----------
+        pulse_length : int
+            New target pulse record length `p`.
+        label : str | None, optional
+            Label for the new model; defaults to `self.label` when `None`, by default None
+        model_id : str | None, optional
+            Explicit unique identifier for the new model; generates a new UUID when `None`,
+            by default None[cite: 1]
+
+        Returns
+        -------
+        NoiseModel
+            New whitener instance configured for `pulse_length`.
+
+        Raises
+        ------
+        ValueError
+            If `pulse_length < 16` or `pulse_length <= self.selected_order`.
+        """
+
+
+class EmpiricalToeplitzNoiseModel(NoiseModel):
+    """Empirical autocovariance noise model using a symmetric Toeplitz covariance matrix.
+
+    Constructs the `pulse_length x pulse_length` symmetric Toeplitz covariance matrix `R`
+    from a supplied empirical autocovariance sequence `autocov` (`gamma[0 .. K-1]`) and
+    performs Cholesky-based whitening (`W = L^-1`, optionally projecting out the constant
+    offset) while leveraging matrix-free `NoiseModel` routines where available.
+    """
+
+    def __init__(  # ruff: ignore[too-many-positional-arguments]
+        self,
+        autocov: ArrayLike,
+        pulse_length: int,
+        sample_rate: float = 1.0,
+        project_offset: bool = True,
+        welch_psd_data: tuple[ArrayLike, ArrayLike] | None = None,
+        jitter: float = 1e-12,
+        label: str = "",
+        model_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Initialize from an empirical autocovariance sequence and target pulse length.
+
+        Parameters
+        ----------
+        autocov : ArrayLike
+            1D empirical autocovariance array `gamma[0 .. K-1]` with `gamma[0] > 0` and
+            `K >= pulse_length` (if `K > pulse_length`, only lags `0 .. pulse_length - 1`
+            are used for the `p x p` Toeplitz matrix).
+        pulse_length : int
+            Target pulse record length `p` (`p >= 16`).
+        sample_rate : float, optional
+            Sampling frequency in Hz, by default 1.0
+        project_offset : bool, optional
+            If `True`, project out the whitened constant-offset direction so whitening and
+            linear fits are invariant to additive DC offsets, by default True
+        welch_psd_data : tuple[ArrayLike, ArrayLike] | None, optional
+            Optional `(freqs, psd)` pair to expose via `welch_psd`. If `None`, estimates a
+            one-sided PSD from the Toeplitz autocovariance via Welch/periodogram fallback,
+            by default None
+        jitter : float, optional
+            Relative diagonal regularization scale if `R` is near-singular or slightly
+            non-SPD due to empirical lag estimation, by default 1e-12
+        label : str, optional
+            Human-readable model identifier, by default ""
+        model_id : str | None, optional
+            Explicit model ID; defaults to UUID7 (or UUID4 fallback), by default None
+        metadata : dict[str, Any] | None, optional
+            Optional metadata dictionary, by default None
+        """
+        p = int(pulse_length)
+        if p < 16:
+            raise ValueError("`pulse_length` (p) must be at least 16.")
+        fs = float(sample_rate)
+        if not fs > 0.0:
+            raise ValueError("`sample_rate` must be strictly positive.")
+
+        gamma_in = np.asarray(autocov, dtype=np.float64)
+        if gamma_in.ndim != 1 or gamma_in.shape[0] < p:
+            raise ValueError(f"`autocov` must be a 1D array with at least `pulse_length` ({p}) lags, got shape {gamma_in.shape}.")
+        if not np.all(np.isfinite(gamma_in[:p])):
+            raise ValueError("`autocov` contains non-finite values.")
+        if not gamma_in[0] > 0.0:
+            raise ValueError("`autocov[0]` (zero-lag variance) must be strictly positive.")
+
+        self._pulse_length = p
+        self._sample_rate = fs
+        self._project_offset = bool(project_offset)
+        self.label = str(label)
+        self.model_id = str(model_id) if model_id is not None else str(uuid7())
+        self.created_at = datetime.now(UTC).isoformat()
+        self.metadata: dict[str, Any] = dict(metadata) if metadata is not None else {}
+
+        self._gamma_p: NDArray[np.float64] = gamma_in[:p].copy()
+        self._R: NDArray[np.float64] = linalg.toeplitz(self._gamma_p)
+        self._L_inv: NDArray[np.float64] = self._build_lower_inv_cholesky(self._R, jitter=float(jitter))
+
+        if self.project_offset:
+            ones = np.ones(p, dtype=np.float64)
+            w = self._L_inv @ ones
+            norm_w = float(np.linalg.norm(w))
+            self.w_hat: NDArray[np.float64] | None = w / norm_w if norm_w > 0.0 else None
+        else:
+            self.w_hat = None
+
+        if welch_psd_data is not None:
+            f_w = np.asarray(welch_psd_data[0], dtype=np.float64)
+            p_w = np.asarray(welch_psd_data[1], dtype=np.float64)
+            self._welch_psd: tuple[NDArray[np.float64], NDArray[np.float64]] = (f_w, p_w)
+        else:
+            self._welch_psd = self._default_psd_from_gamma(self._gamma_p, fs=fs, n_freq_bins=1025)
+
+    @staticmethod
+    def _build_lower_inv_cholesky(R: NDArray[np.float64], jitter: float) -> NDArray[np.float64]:
+        """Compute lower-triangular `L^-1` such that `L^-1 R L^-T ≈ I`."""
+        p = R.shape[0]
+        scale = max(float(R[0, 0]), 1.0)
+        eps_floor = max(jitter, 1e-15) * scale
+        work = R.copy()
+
+        for _ in range(8):
+            try:
+                L = linalg.cholesky(work, lower=True)
+                # Solve L @ L_inv = I  =>  L_inv = L^-1
+                L_inv = linalg.solve_triangular(L, np.eye(p, dtype=np.float64), lower=True)
+                return np.asarray(L_inv, dtype=np.float64)
+            except linalg.LinAlgError:
+                work = R + np.eye(p, dtype=np.float64) * eps_floor
+                eps_floor *= 10.0
+
+        # Fallback: symmetric eigendecomposition R = V diag(eig) V^T -> R^(-1/2)
+        eigvals, eigvecs = linalg.eigh(R)
+        floor = max(1e-12 * float(np.max(eigvals)), 1e-15)
+        inv_sqrt = 1.0 / np.sqrt(np.maximum(eigvals, floor))
+        return np.asarray((eigvecs * inv_sqrt[None, :]) @ eigvecs.T, dtype=np.float64)
+
+    @staticmethod
+    def _default_psd_from_gamma(
+        gamma: NDArray[np.float64],
+        fs: float,
+        n_freq_bins: int,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Estimate one-sided PSD from lag sequence `gamma` via Hann-windowed two-sided sequence."""
+        nfft = 2 * (n_freq_bins - 1)
+        freqs = np.fft.rfftfreq(nfft, d=1.0 / fs)
+        m = len(gamma)
+        win = np.hanning(2 * m - 1) if m > 1 else np.ones(1, dtype=np.float64)
+        two_sided = np.concatenate([gamma[:0:-1], gamma]) * win
+        psd = np.real(np.fft.rfft(two_sided, n=nfft)) / fs
+        psd = np.maximum(psd, 0.0)
+        if n_freq_bins > 2:
+            psd[1:-1] *= 2.0
+        return freqs, psd
+
+    # ------------------------------------------------------------------
+    # NoiseModel interface
+    # ------------------------------------------------------------------
+
+    @property
+    def sample_rate(self) -> float:
+        return self._sample_rate
+
+    @property
+    def pulse_length(self) -> int:
+        return self._pulse_length
+
+    @property
+    def project_offset(self) -> bool:
+        return self._project_offset
+
+    @property
+    def welch_psd(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        return self._welch_psd
+
+    def model_autocorrelation(self, n_lags: int, normalize: bool = True) -> NDArray[np.float64]:
+        if n_lags < 1:
+            raise ValueError("`n_lags` must be at least 1.")
+
+        p = self._pulse_length
+        if n_lags <= p:
+            gamma = self._gamma_p[:n_lags].copy()
+        else:
+            # Pad beyond p with decaying/zero lags if caller requests more lags than p
+            gamma = np.zeros(n_lags, dtype=np.float64)
+            gamma[:p] = self._gamma_p
+
+        if normalize:
+            return gamma / gamma[0]
+        return gamma
+
+    def model_psd(self, n_freq_bins: int) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        if n_freq_bins < 2:
+            raise ValueError("`n_freq_bins` must be at least 2.")
+        return self._default_psd_from_gamma(self._gamma_p, fs=self._sample_rate, n_freq_bins=n_freq_bins)
+
+    def model_covariance(self, n_lags: int | None = None) -> NDArray[np.float64]:
+        if n_lags is None or int(n_lags) == self._pulse_length:
+            return self._R.copy()
+        return super().model_covariance(n_lags)
+
+    def whiten(self, y: ArrayLike) -> NDArray[np.float64]:
+        arr = np.asarray(y, dtype=np.float64)
+        p = self._pulse_length
+        is_1d = arr.ndim == 1
+
+        if is_1d:
+            if arr.shape[0] != p:
+                raise ValueError(f"Expected vector of length p={p}, got shape {arr.shape}.")
+            Y_cols = arr[:, None]
+        elif arr.ndim == 2:
+            if arr.shape[0] != p:
+                raise ValueError(f"Expected 2D array of column vectors with shape (p={p}, n_vectors), got {arr.shape}.")
+            Y_cols = arr
+        else:
+            raise ValueError(f"Expected 1D or 2D array with first dimension p={p}, got shape {arr.shape}.")
+
+        Z = self._L_inv @ Y_cols
+        if self.project_offset and self.w_hat is not None:
+            Z -= np.outer(self.w_hat, self.w_hat @ Z)
+
+        return Z[:, 0] if is_1d else Z
+
+    def _apply_W_transpose(self, V: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Apply `W^T = P_perp L^-T` to column vectors `V` of shape `(pulse_length, n_cols)`."""
+        V_arr = np.asarray(V, dtype=np.float64)
+        p = self._pulse_length
+        if V_arr.ndim != 2 or V_arr.shape[0] != p:
+            raise ValueError(f"Expected 2D array of shape ({p}, n_cols), got {V_arr.shape}.")
+
+        out = self._L_inv.T @ V_arr
+        if self.project_offset and self.w_hat is not None:
+            out -= np.outer(self.w_hat, self.w_hat @ out)
+        return out
+
+    def with_pulse_length(
+        self,
+        pulse_length: int,
+        label: str | None = None,
+        model_id: str | None = None,
+    ) -> EmpiricalToeplitzNoiseModel:
+        """Return a new `EmpiricalToeplitzNoiseModel` for a shorter or equal pulse length."""
+        new_p = int(pulse_length)
+        if new_p < 16:
+            raise ValueError("`pulse_length` (p) must be at least 16.")
+        if new_p > self._pulse_length:
+            raise ValueError(
+                f"Cannot expand empirical Toeplitz `pulse_length` from {self._pulse_length} to {new_p} "
+                "without additional autocovariance lags."
+            )
+        if new_p == self._pulse_length and label is None and model_id is None:
+            return self
+
+        return EmpiricalToeplitzNoiseModel(
+            autocov=self._gamma_p[:new_p],
+            pulse_length=new_p,
+            sample_rate=self._sample_rate,
+            project_offset=self.project_offset,
+            welch_psd_data=self._welch_psd,
+            label=self.label if label is None else str(label),
+            model_id=model_id,
+            metadata=dict(self.metadata),
         )
-        autocorr_vec = None
-    return NoiseResult(psd=psd_mass, autocorr_vec=autocorr_vec, frequencies=f_mass)
 
 
-@dataclass
-class NoiseResult:
-    """A dataclass to hold the results of noise analysis, both power-spectral density and (optionally) autocorrelation."""
-
-    psd: np.ndarray
-    autocorr_vec: np.ndarray | None
-    frequencies: np.ndarray
-
-    def plot(
-        self,
-        axis: plt.Axes | None = None,
-        arb_to_unit_scale_and_label: tuple[int, str] = (1, "arb"),
-        sqrt_psd: bool = True,
-        loglog: bool = True,
-        **plotkwarg: Any,
-    ) -> None:
-        """Plot the power spectral density."""
-        if axis is None:
-            plt.figure()
-            axis = plt.gca()
-        arb_to_unit_scale, unit_label = arb_to_unit_scale_and_label
-        psd = self.psd[1:] * (arb_to_unit_scale**2)
-        freq = self.frequencies[1:]
-        if sqrt_psd:
-            axis.plot(freq, np.sqrt(psd), **plotkwarg)
-            axis.set_ylabel(f"Amplitude Spectral Density ({unit_label}$/\\sqrt{{Hz}}$)")
-        else:
-            axis.plot(freq, psd, **plotkwarg)
-            axis.set_ylabel(f"Power Spectral Density ({unit_label}$^2$ Hz$^{{-1}}$)")
-        if loglog:
-            axis.loglog()
-        axis.grid()
-        axis.set_xlabel("Frequency (Hz)")
-        axis.set_title(f"noise from records of length {len(self.frequencies) * 2 - 2}")
-
-    def plot_log_rebinned(
-        self,
-        bins_per_decade: int = 10,
-        axis: plt.Axes | None = None,
-        arb_to_unit_scale_and_label: tuple[int, str] = (1, "arb"),
-        sqrt_psd: bool = True,
-        **plotkwarg: Any,
-    ) -> None:
-        """Plot PSD rebinned into logarithmically spaced frequency bins."""
-        if axis is None:
-            plt.figure()
-            axis = plt.gca()
-
-        arb_to_unit_scale, unit_label = arb_to_unit_scale_and_label
-        psd = self.psd[1:] * (arb_to_unit_scale**2)
-        freq = self.frequencies[1:]
-
-        # define logarithmically spaced bin edges
-        fmin, fmax = freq[0], freq[-1]
-        n_decades = np.log10(fmax / fmin)
-        n_bins = int(bins_per_decade * n_decades)
-        bin_edges = np.logspace(np.log10(fmin), np.log10(fmax), n_bins + 1)
-
-        # digitize frequencies into bins
-        inds = np.digitize(freq, bin_edges)
-
-        # average PSD per bin
-        binned_freqs = np.zeros(n_bins, dtype=float)
-        binned_psd = np.zeros(n_bins, dtype=float)
-        for i in range(1, len(bin_edges)):
-            mask = inds == i
-            if np.any(mask):
-                binned_freqs[i - 1] = np.exp(np.mean(np.log(freq[mask])))  # geometric mean
-                binned_psd[i - 1] = np.mean(psd[mask])
-
-        if sqrt_psd:
-            axis.plot(binned_freqs, np.sqrt(binned_psd), **plotkwarg)
-            axis.set_ylabel(f"Amplitude Spectral Density ({unit_label}$/\\sqrt{{Hz}}$)")
-        else:
-            axis.plot(binned_freqs, binned_psd, **plotkwarg)
-            axis.set_ylabel(f"Power Spectral Density ({unit_label}$^2$ Hz$^{{-1}}$)")
-
-        axis.set_xscale("log")
-        axis.set_yscale("log")
-        axis.grid(True, which="both")
-        axis.set_xlabel("Frequency (Hz)")
-        axis.set_title(f"Log-rebinned noise from {len(self.frequencies) * 2 - 2} samples")
-
-
-class ARNoiseWhitener:
+class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
     """Data-driven AR(q) noise modeler and matrix-free whitener for pulses of length `p >> q`.
 
     * De-means `n_sequences` training sequences (each of length `>= p`) and fits a pooled Burg AR model
@@ -490,10 +637,10 @@ class ARNoiseWhitener:
         if pulse_length <= max_order:
             raise ValueError(f"`pulse_length` ({pulse_length}) must be greater than `max_order` ({max_order}).")
 
-        self.pulse_length = int(pulse_length)
+        self._pulse_length = int(pulse_length)
         self.max_order = int(max_order)
-        self.sample_rate = float(sample_rate)
-        self.project_offset = bool(project_offset)
+        self._sample_rate = float(sample_rate)
+        self._project_offset = bool(project_offset)
         self.n_sequences = int(n_sequences)
         self.sequence_length = int(seq_length)
         self.label = str(label)
@@ -533,6 +680,77 @@ class ARNoiseWhitener:
             whitened_acf=whitened_acf,
             whitened_acf_bound=whitened_acf_bound,
         )
+
+    # ------------------------------------------------------------------
+    # Implement NoiseModel base class
+    # ------------------------------------------------------------------
+    @property
+    def sample_rate(self) -> float:
+        return self._sample_rate
+
+    @sample_rate.setter
+    def sample_rate(self, value: float) -> None:
+        self._sample_rate = float(value)
+
+    @property
+    def pulse_length(self) -> int:
+        return self._pulse_length
+
+    @pulse_length.setter
+    def pulse_length(self, value: int) -> None:
+        self._pulse_length = int(value)
+
+    @property
+    def project_offset(self) -> bool:
+        return self._project_offset
+
+    @project_offset.setter
+    def project_offset(self, value: bool) -> None:
+        self._project_offset = bool(value)
+
+    @property
+    def welch_psd(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return `(freqs_welch, psd_welch)` from the stored noise digest."""
+        return self.digest["freqs_welch"], self.digest["psd_welch"]
+
+    def model_autocorrelation(self, n_lags: int, normalize: bool = True) -> np.ndarray:
+        """Compute calibrated model autocovariance or autocorrelation for lags `0 .. n_lags - 1`."""
+        if n_lags < 1:
+            raise ValueError("`n_lags` must be at least 1.")
+
+        q = self.selected_order
+        gamma = np.zeros(n_lags, dtype=np.float64)
+        gamma[0] = self._startup_errs[0]
+        a_up = np.zeros(q + 1, dtype=np.float64)
+
+        for m in range(1, min(q + 1, n_lags)):
+            kap = float(self._startup_filters[m][-1])
+            e_prev = float(self._startup_errs[m - 1])
+            gamma[m] = -kap * e_prev - float(a_up[1:m] @ gamma[m - 1 : 0 : -1])
+            a_up[1:m] += kap * a_up[m - 1 : 0 : -1]
+            a_up[m] = kap
+
+        if n_lags > q + 1:
+            ar_rev = self.ar_coeffs[1:][::-1]
+            for k in range(q + 1, n_lags):
+                gamma[k] = -float(ar_rev @ gamma[k - q : k])
+
+        gamma *= self.calibration_alpha
+        return gamma / gamma[0] if normalize else gamma
+
+    def model_psd(self, n_freq_bins: int) -> tuple[np.ndarray, np.ndarray]:
+        """Evaluate one-sided calibrated AR(q) PSD on a grid of `n_freq_bins` frequency bins."""
+        if n_freq_bins < 2:
+            raise ValueError("`n_freq_bins` must be at least 2.")
+
+        nfft = 2 * (n_freq_bins - 1)
+        freqs = np.fft.rfftfreq(nfft, d=1.0 / self.sample_rate)
+        A_freq = np.fft.rfft(self.ar_coeffs, n=nfft)
+        innov_var_cal = self.calibration_alpha * self.innovation_var
+        psd = (innov_var_cal / self.sample_rate) / (np.abs(A_freq) ** 2)
+        if n_freq_bins > 2:
+            psd[1:-1] *= 2.0
+        return freqs, psd
 
     # ------------------------------------------------------------------
     # Internal estimation & order selection
@@ -832,14 +1050,14 @@ class ARNoiseWhitener:
     # (a) Exact whitening for length-p pulses & linear uncertainty prediction
     # ------------------------------------------------------------------
 
-    def whiten(self, y: np.ndarray) -> np.ndarray:
+    def whiten(self, y: ArrayLike) -> np.ndarray:
         """Apply calibrated, offset-invariant AR(q) Cholesky whitening to vectors of length `p`.
 
         Executes in `O(p * q)` time per record without materializing a `p x p` matrix.
 
         Parameters
         ----------
-        y : np.ndarray
+        y : ArrayLike
             Input pulse or noise record(s) of shape `(pulse_length,)` for a single vector
             or `(pulse_length, n_vectors)` for a 2D matrix of column vectors.
 
@@ -968,43 +1186,6 @@ class ARNoiseWhitener:
 
         return out / np.sqrt(self.calibration_alpha)
 
-    def optimal_fitter(self, M: np.ndarray, rcond: float | None = None) -> np.ndarray:
-        """Compute the matrix-free optimal linear fitter `F = pinv(W M) @ W`.
-
-        Multiplying `F @ y` yields the Generalized Least Squares (GLS) parameter estimates
-        `beta_hat` for a single pulse vector `y` of shape `(pulse_length,)` or a 2D batch
-        of column vectors `Y` of shape `(pulse_length, n_pulses)`.
-
-        Parameters
-        ----------
-        M : np.ndarray
-            Linear model matrix of shape `(pulse_length, n_components)` whose columns are the
-            linear model components (`n_components >= 1`).
-        rcond : float | None, optional
-            Cutoff ratio for small singular values passed to `np.linalg.pinv(W M)`. When
-            `None`, defaults to `100.0 * max(WM.shape) * np.finfo(np.float64).eps` so `float64`
-            roundoff from constant-offset projection is cleanly truncated, by default None
-
-        Returns
-        -------
-        np.ndarray
-            Optimal fitter matrix `F` of shape `(n_components, pulse_length)`.
-
-        Raises
-        ------
-        ValueError
-            If `M` is not 2D, its first dimension does not equal `self.pulse_length`, or it
-            has zero columns.
-        """
-        M_arr = np.asarray(M, dtype=np.float64)
-        if M_arr.ndim != 2 or M_arr.shape[0] != self.pulse_length or M_arr.shape[1] < 1:
-            raise ValueError(f"Model matrix M must have shape ({self.pulse_length}, n_components) with n_components >= 1.")
-
-        WM = self.whiten(M_arr)
-        effective_rcond = 100.0 * max(WM.shape) * float(np.finfo(np.float64).eps) if rcond is None else rcond
-        pinv_WM = np.linalg.pinv(WM, rcond=effective_rcond)
-        return self._apply_W_transpose(pinv_WM.T).T
-
     # ------------------------------------------------------------------
     # (b) Approximate Toeplitz (and exact AR) whitening for length > p
     # ------------------------------------------------------------------
@@ -1113,31 +1294,11 @@ class ARNoiseWhitener:
         fs = self.sample_rate
 
         # 1. Calibrated autocovariance & autocorrelation out to length p (lags 0 .. p-1)
-        gamma = np.zeros(p, dtype=np.float64)
-        gamma[0] = self._startup_errs[0]
-        a_up = np.zeros(q + 1, dtype=np.float64)
-
-        for m in range(1, q + 1):
-            kap = float(self._startup_filters[m][-1])
-            e_prev = float(self._startup_errs[m - 1])
-            gamma[m] = -kap * e_prev - float(a_up[1:m] @ gamma[m - 1 : 0 : -1])
-            a_up[1:m] += kap * a_up[m - 1 : 0 : -1]
-            a_up[m] = kap
-
-        if p > q + 1:
-            ar_rev = self.ar_coeffs[1:][::-1]
-            for k in range(q + 1, p):
-                gamma[k] = -float(ar_rev @ gamma[k - q : k])
-
-        gamma *= self.calibration_alpha
+        gamma = self.model_autocorrelation(p, normalize=False)
         acf = gamma / gamma[0]
 
         # 2. One-sided calibrated AR(q) PSD
-        freqs_ar = np.fft.rfftfreq(n_psd_bins, d=1.0 / fs)
-        A_freq = np.fft.rfft(self.ar_coeffs, n=n_psd_bins)
-        innov_var_cal = self.calibration_alpha * self.innovation_var
-        psd_ar = (innov_var_cal / fs) / (np.abs(A_freq) ** 2)
-        psd_ar[1:-1] *= 2.0  # one-sided convention
+        freqs_ar, psd_ar = self.model_psd(n_psd_bins)
 
         # 3. Direct Welch-windowed PSD averaged across all de-meaned training sequences
         nperseg = min(self.sequence_length, p)
@@ -1163,7 +1324,7 @@ class ARNoiseWhitener:
             "sample_rate": fs,
             "calibration_alpha": float(self.calibration_alpha),
             "rms_noise": float(np.sqrt(gamma[0])),
-            "innovation_std": float(np.sqrt(innov_var_cal)),
+            "innovation_std": float(np.sqrt(self.calibration_alpha * self.innovation_var)),
             "spectral_dynamic_range_db": dyn_range_db,
             "noise_floor_kappa": float(self.noise_floor_kappa),
             "lags": np.arange(p, dtype=np.int64),
@@ -1669,3 +1830,145 @@ class ARNoiseWhitener:
         resolved_fmt = cls._infer_format(target, fmt)
         table = cls._read_table(target, resolved_fmt)
         return [cls.from_row_dict(r) for r in table.to_pylist()]
+
+    @classmethod
+    def white_noise(
+        cls,
+        pulse_length: int,
+        sigma: float = 1.0,
+        sample_rate: float = 1.0,
+        project_offset: bool = True,
+        label: str = "white_noise",
+        model_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> ARNoiseWhitener:
+        """Create a minimal exact white-noise `ARNoiseWhitener` without Burg fitting or CV."""
+        if pulse_length < 16:
+            raise ValueError("`pulse_length` (p) must be at least 16.")
+        if not sigma > 0.0:
+            raise ValueError("`sigma` must be strictly positive.")
+
+        obj = object.__new__(cls)
+        obj.pulse_length = int(pulse_length)
+        obj.selected_order = 0
+        obj.max_order = 1
+        obj.sample_rate = float(sample_rate)
+        obj.project_offset = bool(project_offset)
+        obj.n_sequences = 0
+        obj.sequence_length = int(pulse_length)
+        obj.label = str(label)
+        obj.model_id = str(model_id) if model_id is not None else str(uuid7())
+        obj.created_at = datetime.now(UTC).isoformat()
+        obj.metadata = dict(metadata) if metadata is not None else {"noise_type": "white"}
+
+        obj.reflection_coeffs = np.zeros(2, dtype=np.float64)
+        obj.innovation_vars_by_order = np.array([sigma**2, sigma**2], dtype=np.float64)
+        obj.noise_floor_kappa = 0.0
+        obj.ar_coeffs = np.array([1.0], dtype=np.float64)
+        obj.innovation_var = float(sigma**2)
+        obj.calibration_alpha = 1.0
+
+        obj._build_operator_state()
+
+        gamma = np.zeros(obj.pulse_length, dtype=np.float64)
+        gamma[0] = float(sigma**2)
+        freqs, psd = obj.model_psd(256)
+        obj.digest = {
+            "selected_order": obj.selected_order,
+            "max_order": obj.max_order,
+            "pulse_length": obj.pulse_length,
+            "sample_rate": obj.sample_rate,
+            "calibration_alpha": obj.calibration_alpha,
+            "rms_noise": float(sigma),
+            "innovation_std": float(sigma),
+            "spectral_dynamic_range_db": float(10.0 * np.log10(np.max(psd) / np.min(psd))),
+            "noise_floor_kappa": obj.noise_floor_kappa,
+            "lags": np.arange(obj.pulse_length, dtype=np.int64),
+            "autocov": gamma,
+            "autocorr": gamma / gamma[0],
+            "freqs_ar": freqs,
+            "psd_ar": psd,
+            "freqs_welch": freqs,
+            "psd_welch": psd,
+            "whitened_acf": np.concatenate([[1.0], np.zeros(min(obj.pulse_length - 1, 64))]),
+            "whitened_acf_bound": 0.0,
+        }
+        return obj
+
+    def with_pulse_length(
+        self,
+        pulse_length: int,
+        label: str | None = None,
+        model_id: str | None = None,
+    ) -> ARNoiseWhitener:
+        """Return a new `ARNoiseWhitener` configured for a different target pulse length.
+
+        Reuses the fitted AR model parameters, scale calibration, and step-down/FIR
+        filters without re-running Burg estimation or cross-validation, rebuilding the
+        offset-projection vector `w_hat` (when `project_offset=True`) and length-dependent
+        digest fields in `O(pulse_length * selected_order)` time.
+
+        Parameters
+        ----------
+        pulse_length : int
+            New target pulse record length `p` (`p >= 16` and `p > self.selected_order`).
+        label : str | None, optional
+            Label for the new model; defaults to `self.label` when `None`, by default None
+        model_id : str | None, optional
+            Explicit unique identifier for the new model; generates a new UUID when `None`,
+            by default None[cite: 1]
+
+        Returns
+        -------
+        ARNoiseWhitener
+            New whitener instance configured for `pulse_length`.
+
+        Raises
+        ------
+        ValueError
+            If `pulse_length < 16` or `pulse_length <= self.selected_order`.
+        """
+        new_p = int(pulse_length)
+        if new_p == self.pulse_length:
+            return self
+        if new_p < 16:
+            raise ValueError("`pulse_length` (p) must be at least 16.")
+        if new_p <= self.selected_order:
+            raise ValueError(f"`pulse_length` ({new_p}) must be greater than `selected_order` ({self.selected_order}).")
+
+        obj = object.__new__(ARNoiseWhitener)
+        obj.pulse_length = new_p
+        obj.selected_order = self.selected_order
+        obj.max_order = self.max_order
+        obj.sample_rate = self.sample_rate
+        obj.project_offset = self.project_offset
+        obj.n_sequences = self.n_sequences
+        obj.sequence_length = self.sequence_length
+        obj.label = self.label if label is None else str(label)
+        obj.model_id = str(uuid7()) if model_id is None else str(model_id)
+        obj.created_at = datetime.now(UTC).isoformat()
+        obj.metadata = dict(self.metadata)
+
+        obj.reflection_coeffs = self.reflection_coeffs.copy()
+        obj.innovation_vars_by_order = self.innovation_vars_by_order.copy()
+        obj.noise_floor_kappa = self.noise_floor_kappa
+        obj.ar_coeffs = self.ar_coeffs.copy()
+        obj.innovation_var = self.innovation_var
+        obj.calibration_alpha = self.calibration_alpha
+
+        # Rebuilds startup filters/FIR in O(q) and w_hat (if project_offset) in O(new_p * q)
+        obj._build_operator_state()
+
+        gamma = obj.model_autocorrelation(new_p, normalize=False)
+        acf = gamma / gamma[0]
+        freqs_ar, psd_ar = obj.model_psd(len(self.digest["freqs_ar"]))
+        obj.digest = {
+            **self.digest,
+            "pulse_length": new_p,
+            "lags": np.arange(new_p, dtype=np.int64),
+            "autocov": gamma,
+            "autocorr": acf,
+            "freqs_ar": freqs_ar,
+            "psd_ar": psd_ar,
+        }
+        return obj

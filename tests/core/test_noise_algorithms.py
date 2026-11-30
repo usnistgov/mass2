@@ -426,8 +426,8 @@ def test_optimal_fitter_rank_deficient_and_no_offset_projection() -> None:
     assert np.isclose(F_proj[0] @ M_with_dc[:, 0], 1.0, atol=1e-11)
 
     # Input shape validation
-    with pytest.raises(ValueError, match="Model matrix M"):
-        model_proj.optimal_fitter(np.ones(p))
+    F_1d = model_proj.optimal_fitter(np.ones(p))[0]
+    assert F_1d.shape == (p,)
     with pytest.raises(ValueError, match="Model matrix M"):
         model_proj.optimal_fitter(np.ones((p + 1, 2)))
     with pytest.raises(ValueError, match="Model matrix M"):

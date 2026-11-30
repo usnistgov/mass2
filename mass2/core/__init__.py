@@ -22,7 +22,7 @@ from . import phase_correct_steps
 from .ljhfiles import LJHFile
 from .offfiles import OffFile
 from .misc import good_series, show
-from .noise_algorithms import NoiseResult
+from .noise_algorithms import ARNoiseWhitener, EmpiricalToeplitzNoiseModel
 from .noise_channel import NoiseChannel
 from .recipe import Recipe, RecipeStep, SummarizeStep, PretrigMeanJumpFixStep, ColumnAsNumpyMapStep, ChangeTimeZoneStep
 from .multifit import (
