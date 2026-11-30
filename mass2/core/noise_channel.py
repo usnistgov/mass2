@@ -11,7 +11,7 @@ import polars as pl
 import numpy as np
 import mass2
 from .misc import PulseDataFramer
-from .noise_algorithms import NoiseResult
+from .noise_algorithms import NoiseResult, ARNoiseWhitener
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,8 @@ class NoiseChannel:
     header_df: pl.DataFrame  # DO NOT MUTATE THIS!!
     frametime_s: float
     pulseframer: PulseDataFramer | None = None
+    path: str | None = None
+    channum: int = -1
     transform_raw: Callable | None = None
 
     # @functools.cache
@@ -80,7 +82,7 @@ class NoiseChannel:
         return self._records_2d_and_rows(trace_col_name, n_limit, excursion_nsigma, trunc_front, trunc_back)[0]
 
     def _records_2d_and_rows(
-        self, trace_col_name: str, n_limit: int, excursion_nsigma: float, trunc_front: int, trunc_back: int
+        self, trace_col_name: str, n_limit: int, excursion_nsigma: float, trunc_front: int = 0, trunc_back: int = 0
     ) -> tuple[NDArray, NDArray]:
         assert self.pulseframer is not None
         df_noise2, max_excursion = self.calc_max_excursion(trace_col_name, n_limit, excursion_nsigma)
@@ -94,6 +96,29 @@ class NoiseChannel:
             raise ValueError("trunc_back must be >= 0")
         assert noise_traces_clean2.shape[0] > 0
         return noise_traces_clean2, rows
+
+    def model_noise(
+        self,
+        trace_col_name: str = "pulse",
+        n_limit: int = 10000,
+        excursion_nsigma: float = 5,
+        max_order: int = 256,
+        pulse_length: int | None = None,
+    ) -> ARNoiseWhitener:
+        """Compute and return the noise result from the noise traces."""
+        records, rows = self._records_2d_and_rows(trace_col_name, n_limit, excursion_nsigma)
+        if pulse_length is None:
+            pulse_length = records.shape[1]
+        assert pulse_length is not None
+        rate = 1.0 / self.frametime_s
+        label = f"Chan {self.channum}"
+        metadata: dict[str, Any] = {
+            "channum": self.channum,
+            "filepath": str(self.path),
+        }
+        return ARNoiseWhitener(
+            sequences=records, pulse_length=pulse_length, max_order=max_order, sample_rate=rate, label=label, metadata=metadata
+        )
 
     # @functools.cache
     def spectrum(
@@ -140,7 +165,7 @@ class NoiseChannel:
         """Create a NoiseChannel by loading data from the given LJH file path."""
         ljh = mass2.LJHFile.open(path)
         df, header_df = ljh.to_polars()
-        noise_channel = cls(df, header_df, header_df["Timebase"][0], pulseframer=ljh)
+        noise_channel = cls(df, header_df, header_df["Timebase"][0], path=str(path), channum=ljh.channum, pulseframer=ljh)
         return noise_channel
 
     def __getstate__(self) -> dict[str, Any]:
