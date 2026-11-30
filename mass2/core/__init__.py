@@ -32,7 +32,7 @@ from .multifit import (
     MultiFitMassCalibrationStep,
 )
 from .filter_steps import OptimalFilterStep
-from .optimal_filtering import FilterMaker, Filter, ToeplitzWhitener
+from .optimal_filtering import FilterMaker, Filter
 from .drift_correction import drift_correct, DriftCorrectStep, TimeDriftCorrectStep
 from .channel import Channel, ChannelHeader, BadChannel, ExtTriggerControl
 from .truebq_bin import TrueBqBin
