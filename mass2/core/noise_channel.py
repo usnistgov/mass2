@@ -11,7 +11,7 @@ import polars as pl
 import numpy as np
 import mass2
 from .misc import PulseDataFramer
-from .noise_algorithms import NoiseResult, ARNoiseWhitener
+from .noise_algorithms import ARNoiseWhitener
 
 
 @dataclass(frozen=True)
@@ -119,28 +119,6 @@ class NoiseChannel:
         return ARNoiseWhitener(
             sequences=records, pulse_length=pulse_length, max_order=max_order, sample_rate=rate, label=label, metadata=metadata
         )
-
-    # @functools.cache
-    def spectrum(
-        self,
-        trace_col_name: str = "pulse",
-        n_limit: int = 10000,
-        excursion_nsigma: float = 5,
-        trunc_front: int = 0,
-        trunc_back: int = 0,
-        skip_autocorr_if_length_over: int = 100_000,
-    ) -> NoiseResult:
-        """Compute and return the noise result from the noise traces."""
-        records, rows = self._records_2d_and_rows(trace_col_name, n_limit, excursion_nsigma, trunc_front, trunc_back)
-        continuous = self.is_continuous and trunc_front == 0 and trunc_back == 0
-        spectrum = mass2.core.noise_algorithms.calc_noise_result(
-            records,
-            continuous=continuous,
-            dt=self.frametime_s,
-            skip_autocorr_if_length_over=skip_autocorr_if_length_over,
-            block_starts=np.flatnonzero(np.diff(rows) != 1) + 1,
-        )
-        return spectrum
 
     def __hash__(self) -> int:
         """A hash function based on the object's id."""
