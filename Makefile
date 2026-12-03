@@ -16,4 +16,4 @@ test:
 	pytest
 
 ruff:
-	ruff check
+	uv run --active ruff format --check
