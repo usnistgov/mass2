@@ -33,6 +33,7 @@ from .filter_steps import OptimalFilterStep
 from .optimal_filtering import FilterMaker
 from .drift_correction import DriftCorrectStep, TimeDriftCorrectStep
 from .recipe import Recipe, RecipeStep, SummarizeStep, ChangeTimeZoneStep
+from .noise_algorithms import NoiseModel
 from .noise_channel import NoiseChannel
 
 _local_timezone_name = tzlocal.get_localzone_name()
@@ -104,7 +105,7 @@ class Channel:
     header: ChannelHeader = field(repr=True)
     npulses: int
     subframediv: int | None = None
-    noise: NoiseChannel | None = field(default=None, repr=False)
+    noise: NoiseModel | None = field(default=None, repr=False)
     good_expr: pl.Expr = field(default_factory=alwaysTrue)
     df_history: list[pl.DataFrame] = field(default_factory=list, repr=False)
     steps: Recipe = field(default_factory=Recipe.new_empty, repr=False)
@@ -425,7 +426,8 @@ class Channel:
         if cont_color_col is not None:
             columns_to_keep.append(cont_color_col)
         df_small = (
-            self.df.lazy()
+            self.df
+            .lazy()
             .with_row_index(name=index_name)
             .filter(filter_expr)
             .select(*columns_to_keep)
@@ -730,33 +732,39 @@ class Channel:
                 return step.filter.predicted_v_over_dv
         return None
 
-    @property
-    def last_noise_psd(self) -> tuple[NDArray, NDArray] | None:
-        """Return the noise PSD stored in the last recipe step that's an optimal filter step
+    def last_noise_psd(self, model: bool = False) -> tuple[NDArray, NDArray] | None:
+        """Return the noise PSD estimated directly from the data or approximated by the whitening model.
+
+        Params
+        ------
+        model: bool
+            Whether to return the whitening model power spectrum, by default False.
 
         Returns
         -------
         tuple[NDArray, NDArray] | None
-            The last filtering step's (frequencies, noise spectrum), or None if no such step
+            The tuple (frequencies, noise spectrum), or None if there is no noise model
         """
-        for step in reversed(self.steps):
-            if isinstance(step, OptimalFilterStep) and step.spectrum is not None:
-                return step.spectrum.frequencies, step.spectrum.psd
-        return None
+        if not self.noise:
+            return None
+        if model:
+            nfreq = len(self.noise.welch_psd)
+            return self.noise.model_psd(nfreq)
+        return self.noise.welch_psd
 
     @property
     def last_noise_autocorrelation(self) -> NDArray | None:
-        """Return the noise autocorrelation stored in the last recipe step that's an optimal filter step
+        """Return the noise autocorrelation, approximated by the whitening model.
 
         Returns
         -------
         NDArray | None
-            The last filtering step's noise autocorrelation, or None if no such step
+            The noise autocorrelation, or None if there is no noise model
         """
-        for step in reversed(self.steps):
-            if isinstance(step, OptimalFilterStep) and step.spectrum is not None:
-                return step.spectrum.autocorr_vec
-        return None
+        if not self.noise:
+            return None
+        n_lags = self.noise.pulse_length
+        return self.noise.model_autocorrelation(n_lags, normalize=False)
 
     def rough_cal_combinatoric(
         self,
@@ -1090,7 +1098,6 @@ class Channel:
         use_expr: pl.Expr = pl.lit(True),
         time_constant_s_of_exp_to_be_orthogonal_to: float | None = None,
         fourier: bool = False,
-        longest_autocorr_filter: int = 10_000,
         cut_pre: int = 0,
         cut_post: int = 0,
     ) -> "Channel":
@@ -1113,10 +1120,6 @@ class Channel:
         fourier : bool, optional
             Whether to use filters constructed in the Fourier domain, by default False
             The alternative, default choice is to construct time-domain filters using the noise autocorrelation
-        longest_autocorr_filter: int, optional
-            Don't compute noise autocorrelation-based filters if the record length exceeds this limit, by default 10000.
-            (Filters based on very long autocorrelations take O(N^2) operations and memory to generate.)
-            If exceeded, filters will be Fourier-space filters.
         cut_pre : int
             The number of initial samples to be given zero weight, by default 0
         cut_post : int
@@ -1129,26 +1132,11 @@ class Channel:
         """
         assert self.noise
         shortening_5lag = 4  # 5-lag filters shorten the pulse by 2 on each end
-        n_samples_5lag = self.n_samples - shortening_5lag
-        if not fourier:
-            suggest = "use `fourier=True` or increase `longest_autocorr_filter`"
-            assert n_samples_5lag <= longest_autocorr_filter, (
-                f"Autocorrelation not computed for records exceeding {longest_autocorr_filter}; {suggest}"
-            )
-
-        noise = replace(self.noise, transform_raw=self.transform_raw)
-        noiseresult = noise.spectrum(skip_autocorr_if_length_over=longest_autocorr_filter)
-        if not fourier:
-            assert noiseresult.autocorr_vec is not None, f"Autocorrelation not computed; {suggest}"
-            Nac = len(noiseresult.autocorr_vec)
-            assert n_samples_5lag <= Nac, f"Autocorrelation result ({Nac}) is too short for {n_samples_5lag}; {suggest}"
-
         avg_pulse = self.compute_average_pulse(pulse_col=pulse_col, use_expr=use_expr)
         filter_maker = FilterMaker(
             signal_model=avg_pulse,
             n_pretrigger=self.n_presamples,
-            noise_psd=noiseresult.psd,
-            noise_autocorr=noiseresult.autocorr_vec,
+            noise_model=self.noise.with_pulse_length(len(avg_pulse) - shortening_5lag),
             sample_time_sec=self.frametime_s,
         )
 
@@ -1170,7 +1158,7 @@ class Channel:
             good_expr=self.good_expr,
             use_expr=use_expr,
             filter=filter5lag,
-            spectrum=noiseresult,
+            whitener=self.noise,
             filter_maker=filter_maker,
             transform_raw=self.transform_raw,
         )
@@ -1228,19 +1216,12 @@ class Channel:
                 f"Autocorrelation not computed for records exceeding {longest_autocorr_filter}; {suggest}"
             )
 
-        noise = replace(self.noise, transform_raw=self.transform_raw)
-        noiseresult = noise.spectrum(skip_autocorr_if_length_over=longest_autocorr_filter)
-        if not fourier:
-            assert noiseresult.autocorr_vec is not None, f"Autocorrelation not computed; {suggest}"
-            Nac = len(noiseresult.autocorr_vec)
-            assert n_samples_1lag <= Nac, f"Autocorrelation result ({Nac}) is too short for {n_samples_1lag}; {suggest}"
-
+        assert self.noise
         avg_pulse = self.compute_average_pulse(pulse_col=pulse_col, use_expr=use_expr)
         filter_maker = FilterMaker(
             signal_model=avg_pulse,
             n_pretrigger=self.n_presamples,
-            noise_psd=noiseresult.psd,
-            noise_autocorr=noiseresult.autocorr_vec,
+            noise_model=self.noise,
             sample_time_sec=self.frametime_s,
         )
 
@@ -1254,7 +1235,7 @@ class Channel:
             good_expr=self.good_expr,
             use_expr=use_expr,
             filter=filter1lag,
-            spectrum=noiseresult,
+            whitener=self.noise,
             filter_maker=filter_maker,
             transform_raw=self.transform_raw,
         )
@@ -1283,7 +1264,8 @@ class Channel:
         # idx = (self.df.lazy().with_row_index("Record #").filter(self.good_expr).filter(use_expr).limit(limit).collect())["Record #"]
         # pulses = self.pulseframer.load_raw_pulses(idx)[pulse_col].to_numpy()
         df = (
-            self.df.lazy()
+            self.df
+            .lazy()
             .with_row_index("Record #")
             .filter(self.good_expr)
             .filter(use_expr)
@@ -1352,13 +1334,11 @@ class Channel:
         use = use_expr.and_(np.abs(pl.col("pulse_rms") / mprms - 1.0) < 0.3)
         limit = 4000
         avg_pulse, dt_model = self.compute_ats_model(pulse_col, use, limit)
-        noiseresult = replace(self.noise, transform_raw=self.transform_raw).spectrum()
         filter_maker = FilterMaker(
             signal_model=avg_pulse,
-            dt_model=dt_model,
             n_pretrigger=self.n_presamples,
-            noise_psd=noiseresult.psd,
-            noise_autocorr=noiseresult.autocorr_vec,
+            noise_model=self.noise,
+            dt_model=dt_model,
             sample_time_sec=self.frametime_s,
         )
         filter_ats = filter_maker.compute_ats(f_3db=f_3db)
@@ -1368,7 +1348,7 @@ class Channel:
             good_expr=self.good_expr,
             use_expr=use_expr,
             filter=filter_ats,
-            spectrum=noiseresult,
+            whitener=self.noise,
             filter_maker=filter_maker,
             transform_raw=self.transform_raw,
         )
@@ -1507,8 +1487,10 @@ class Channel:
         assert off._mmap is not None
         df = pl.from_numpy(np.asarray(off._mmap))
         df = (
-            df.select(
-                pl.from_epoch("unixnano", time_unit="ns")
+            df
+            .select(
+                pl
+                .from_epoch("unixnano", time_unit="ns")
                 .dt.cast_time_unit("us")
                 .dt.convert_time_zone(_local_timezone_name)
                 .alias("timestamp")
@@ -1749,7 +1731,8 @@ class Channel:
             df_subframe = df_subframe.with_columns(ms_next_ext_trig=(pl.col("dsf_next_ext_trig") * subframe_time_ms))
         if output_control.ms_nearest_trig:
             df_subframe = df_subframe.with_columns(
-                pl.when((pl.col("dsf_last_ext_trig") < pl.col("dsf_next_ext_trig")) | pl.col("dsf_next_ext_trig").is_null())
+                pl
+                .when((pl.col("dsf_last_ext_trig") < pl.col("dsf_next_ext_trig")) | pl.col("dsf_next_ext_trig").is_null())
                 .then(pl.col("dsf_last_ext_trig") * subframe_time_ms)
                 .otherwise(-pl.col("dsf_next_ext_trig") * subframe_time_ms)
                 .alias("ms_nearest_ext_trig")

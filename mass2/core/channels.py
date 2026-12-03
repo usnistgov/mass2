@@ -441,12 +441,12 @@ class Channels:
         return id(self) == id(other)
 
     @classmethod
-    def from_ljh_path_pairs(cls, pulse_noise_pairs: Iterable[tuple[str, str]], description: str) -> "Channels":
+    def from_ljh_path_pairs(cls, pulse_noise_pairs: Iterable[tuple[str, str | None]], description: str) -> "Channels":
         """
         Create a :class:`Channels` instance from pairs of LJH files.
 
         Args:
-            pulse_noise_pairs (List[Tuple[str, str]]):
+            pulse_noise_pairs (List[Tuple[str, str | None]]):
                 A list of `(pulse_path, noise_path)` tuples, where each entry contains
                 the file path to a pulse LJH file and its corresponding noise LJH file.
             description (str):
@@ -501,7 +501,40 @@ class Channels:
         exclude_ch_nums: list[int] | None = None,
         include_ch_nums: list[int] | None = None,
     ) -> "Channels":
-        """Create an instance from a directory of LJH files."""
+        """Create a `Channels` instance from a directory of pulse LJH files and optional noise files.
+
+        Discovers pulse LJH files in `pulse_folder` (optionally filtered by channel number or
+        truncated to at most `limit`) and either pairs each pulse file with an empty noise path or
+        matches pulse and noise files by channel number in `noise_folder` before delegating
+        to `from_ljh_path_pairs`.
+
+        Parameters
+        ----------
+        pulse_folder : str | Path
+            Path to an existing directory containing pulse LJH files.
+        noise_folder : str | Path | None, optional
+            Path to an existing directory containing matching noise LJH files paired by
+            channel number. When `None`, pulse files are paired with empty noise paths,
+            by default None
+        limit : int | None, optional
+            Maximum number of pulse/noise pairs to include, or `None` for no limit, by default None
+        exclude_ch_nums : list[int] | None, optional
+            Channel numbers to exclude when discovering files; defaults to an empty list when
+            `None`, by default None
+        include_ch_nums : list[int] | None, optional
+            If provided, restrict discovery to these channel numbers, by default None
+
+        Returns
+        -------
+        Channels
+            Constructed `Channels` collection built from the matched file pairs.
+
+        Raises
+        ------
+        AssertionError
+            If `pulse_folder` does not exist as a directory, or `noise_folder` is given and
+            does not exist as a directory.
+        """
         assert os.path.isdir(pulse_folder), f"{pulse_folder=} {noise_folder=}"
         pulse_folder = str(pulse_folder)
         if exclude_ch_nums is None:
@@ -510,9 +543,9 @@ class Channels:
             paths = ljhutil.find_ljh_files(pulse_folder, exclude_ch_nums=exclude_ch_nums, include_ch_nums=include_ch_nums)
             if limit is not None:
                 paths = paths[:limit]
-            pairs = [(path, "") for path in paths]
+            pairs = [(path, None) for path in paths]
         else:
-            assert os.path.isdir(noise_folder), f"{pulse_folder=} {noise_folder=}"
+            assert os.path.isdir(noise_folder), f"noise_folder should be directory but isn't: {pulse_folder=} {noise_folder=}"
             noise_folder = str(noise_folder)
             pairs = ljhutil.match_files_by_channel(
                 pulse_folder, noise_folder, limit=limit, exclude_ch_nums=exclude_ch_nums, include_ch_nums=include_ch_nums

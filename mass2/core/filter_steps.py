@@ -9,7 +9,7 @@ from collections.abc import Callable
 from typing import Any
 import pylab as plt
 from .misc import PulseDataFramer
-from .noise_algorithms import NoiseResult
+from .noise_algorithms import NoiseModel
 from .optimal_filtering import Filter, FilterMaker
 from .recipe import RecipeStep
 
@@ -19,7 +19,7 @@ class OptimalFilterStep(RecipeStep):
     """A step to apply an optimal filter to pulse data in a DataFrame."""
 
     filter: Filter
-    spectrum: NoiseResult | None
+    whitener: NoiseModel | None
     filter_maker: "FilterMaker"
     transform_raw: Callable | None = None
 
@@ -46,5 +46,5 @@ class OptimalFilterStep(RecipeStep):
         return axis
 
     def drop_debug(self) -> "OptimalFilterStep":
-        """Return a copy of this step with debugging information (the NoiseResult) removed."""
-        return dataclasses.replace(self, spectrum=None)
+        """Return a copy of this step with debugging information (the NoiseModel) removed."""
+        return dataclasses.replace(self, whitener=None)
