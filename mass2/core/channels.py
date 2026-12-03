@@ -663,7 +663,7 @@ class Channels:
 
     def with_external_trigger_by_path(
         self,
-        path: str | None,
+        path: str | Path | None,
         output_control: ExtTriggerControl = ExtTriggerControl(),
     ) -> "Channels":
         """Return a copy of this Channels object with external trigger information added, loaded

@@ -15,6 +15,7 @@ from numba import njit
 # import pyarrow as pa
 from .channel import Channel, ChannelHeader
 from .noise_channel import NoiseChannel
+from .noise_algorithms import EmpiricalToeplitzNoiseModel, NoiseModel
 from . import misc
 
 
@@ -139,7 +140,12 @@ class TriggerResult:
             npre + npost,
             max_noise_triggers=1000,
         )
-        noise_model = noise.model_noise()
+        try:
+            noise_model: NoiseModel = noise.model_noise()
+        except ValueError:
+            acorr = np.zeros(npre + npost, dtype=float)
+            acorr[0] = 1.0
+            noise_model = EmpiricalToeplitzNoiseModel(acorr, len(acorr))
         inds = self.trig_inds[self.trig_inds > npre]
         inds = inds[inds < (len(self.data_source.data) - npre - npost)]  # ensure all inds inbounds
         pulses = gather_pulses_from_inds_numpy_contiguous(self.data_source.data, npre=npre, nsamples=npre + npost, inds=inds)
@@ -176,7 +182,12 @@ class TriggerResult:
             npre + npost,
             max_noise_triggers=1000,
         )
-        noise_model = noise.model_noise()
+        try:
+            noise_model: NoiseModel = noise.model_noise()
+        except ValueError:
+            acorr = np.zeros(npre + npost, dtype=float)
+            acorr[0] = 1.0
+            noise_model = EmpiricalToeplitzNoiseModel(acorr, len(acorr))
         inds = self.trig_inds[self.trig_inds > npre]  # ensure all inds inbounds
         inds = inds[inds < (len(self.data_source.data) - npre - npost)]  # ensure all inds inbounds
         pulses = gather_pulses_from_inds_numpy_contiguous_mmap_with_cache(
