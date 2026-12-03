@@ -1,4 +1,5 @@
-# This workflow will install Python dependencies, run tests and lint with a single version of Python
+# This workflow will install Python dependencies, run tests on oldest and newest supported versions of Python
+# Lint using ruff with the most recent version of Python.
 # For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
 
 name: Python application
@@ -15,25 +16,34 @@ on:
       - '.gitignore'
   pull_request:
     branches:
-      - '*' # Triggers for all PRs targeting any branch (presumably 99% of all PRs will target 'main')
+      - 'main'
 
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
 
     runs-on: ubuntu-latest
+    # Test runners don't have lots of CPUs. Don't pay parallel overhead when it won't help.
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
     strategy:
       # By default, GitHub will maximize the number of jobs run in parallel
       # depending on the available runners on GitHub-hosted virtual machines.
       # max-parallel: 8
       fail-fast: false
       matrix:
+        # Keep version strings quoted so "3.10" is not parsed as float 3.1.
         python-version: ["3.11", "3.14"]
-        # Explicitly quote the version string (see https://github.com/actions/runner/issues/1989),
-        # or else 3.10 specifically will be read as 3.1
 
     steps:
     - uses: actions/checkout@v6
@@ -41,11 +51,9 @@ jobs:
     - name: Install uv
       uses: astral-sh/setup-uv@v7
       with:
-        version: "0.8.14"
         activate-environment: true
         python-version: ${{ matrix.python-version }}
         enable-cache: true
-        ignore-nothing-to-cache: true
         prune-cache: false
         cache-dependency-glob: |
           **/uv.lock
@@ -54,12 +62,11 @@ jobs:
     - name: Display Python version
       run: python -c "import sys; print(sys.version)"
 
-    - name: Run ruff formatter (only on most recent Python version)
-      if: ${{ matrix.python-version == '3.14' }}
-      uses: astral-sh/ruff-action@v4.0.0
+    - name: Check formatting with ruff
+      if: matrix.python-version == '3.14'
+      uses: astral-sh/ruff-action@v4
       with:
-        version: "latest"
-        args: "format"
+        args: "format --check -diff"
 
     # - name: Detect changed files during a Workflow run and commit them back to the repository
     #   uses: stefanzweifel/git-auto-commit-action@v6
@@ -71,11 +78,11 @@ jobs:
     # For now, remove the action and see if it fixes things.
 
     - name: Install the project
-      run: uv sync --all-extras --dev
+      run: uv sync --frozen --all-extras --dev
 
     - name: Test with pytest
-      run: pytest
+      run: uv run --frozen pytest
 
     - name: Run mypy to check type annotations
-      if: ${{ matrix.python-version == '3.14' }}
+      if: matrix.python-version == '3.14'
       run: mypy mass2
