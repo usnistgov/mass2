@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.0"
+__generated_with = "0.25.2"
 app = marimo.App(width="medium", app_title="MASS v2 intro")
 
 
@@ -48,8 +48,8 @@ def _(mo):
 def _(mass2, pulsedata):
     _p = pulsedata.pulse_noise_ljh_pairs["20230626"]
     data = mass2.Channels.from_ljh_folder(
-        pulse_folder=_p.pulse_folder, noise_folder=_p.noise_folder
-    )
+        pulse_folder=_p.pulse_folder
+    ).add_noise_analysis(noise_folder=_p.noise_folder)
     data
     return (data,)
 
@@ -227,7 +227,15 @@ def _(mo):
 
 @app.cell
 def _(ch, mo, plt):
-    ch.noise.spectrum().plot()
+    def plot_noise():
+        plt.clf()
+        freq, psd = ch.noise.welch_psd
+        plt.loglog(freq[1:], psd[1:], label="Computed PSD")
+        freq, psd = ch.noise.model_psd(len(freq))
+        plt.loglog(freq[1:], psd[1:], label="AR model PSD")
+        plt.legend()
+        plt.xlabel("Frequency (Hz)")
+    plot_noise()
     mo.mpl.interactive(plt.gcf())
     return
 
@@ -669,11 +677,6 @@ def _(ch8, mo, plt):
 @app.cell
 def _(data):
     data.ch0.header.df["Filename"][0]
-    return
-
-
-@app.cell
-def _():
     return
 
 
