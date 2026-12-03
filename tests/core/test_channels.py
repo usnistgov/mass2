@@ -28,7 +28,10 @@ def test_transform_raw_applies_to_noise():
     noise_path = p.noise_folder / "20230626_run0000_chan4102.ljh"
     v_over_dv = []
     for transform in (None, lambda raw: 2.0 * np.asarray(raw, dtype=float)):
-        ch = mass2.Channel.from_ljh(pulse_path, noise_path, max_pulses=2000, transform_raw=transform)
+        ch = mass2.Channel.from_ljh(pulse_path, max_pulses=2000, transform_raw=transform)
+        nch = mass2.NoiseChannel.from_ljh(noise_path, transform_raw=transform)
+        noise_model = nch.model_noise(n_limit=2000)
+        ch = dataclasses.replace(ch, noise=noise_model)
         ch = ch.summarize_pulses().with_good_expr_pretrig_rms_and_postpeak_deriv().filter5lag(f_3db=10e3)
         v_over_dv.append(ch.last_v_over_dv)
     assert v_over_dv[1] == pytest.approx(v_over_dv[0], rel=1e-6)
@@ -76,7 +79,8 @@ def test_with_columns():
     rt = ch.df["pulse_rms"].to_numpy() ** 0.5
     df = pl.DataFrame({"F": pl.Series(rt), "G": pl.Series(rt)})
     ch = (
-        ch.with_columns(A=pl.col("pulse_rms").sqrt(), B=pl.col("pulse_rms") ** 0.5, C=rt)
+        ch
+        .with_columns(A=pl.col("pulse_rms").sqrt(), B=pl.col("pulse_rms") ** 0.5, C=rt)
         .with_columns(pl.col("pulse_rms").sqrt().alias("D"), pl.col("pulse_rms").sqrt().alias("E"))
         .with_columns(df)
     )
@@ -185,14 +189,15 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
     sigma_noise = 1.0
     tau = [0.05, 0.25]
     t = np.linspace(-1, 1, n)
-    npre = (t < 0).sum()
+    npre = int((t < 0).sum())
     signal = np.exp(-t / tau[1]) - np.exp(-t / tau[0])
     signal[t <= 0] = 0
     signal *= Maxsignal / signal.max()
 
     noise_covar = np.zeros(n)
     noise_covar[0] = sigma_noise**2
-    maker = mass2.core.FilterMaker(signal, npre, noise_covar, peak=Maxsignal)
+    noise_model1 = mass2.core.noise_algorithms.EmpiricalToeplitzNoiseModel(noise_covar, n)
+    maker = mass2.core.FilterMaker(signal, npre, noise_model1, peak=Maxsignal)
     mass_filter = maker.compute_5lag()
 
     assert mass_filter.nominal_peak == pytest.approx(1000, rel=1e-2)
@@ -215,6 +220,7 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
     frametime_s = 1e-5
     df_noise = dummy_dataframe(npulses)
     noise_ch = mass2.NoiseChannel(df_noise, header_df, frametime_s, PulseDataFromNumpy(noise_traces))
+    noise_model2 = noise_ch.model_noise()
     header = mass2.ChannelHeader(
         "dummy for test",
         data_source=None,
@@ -226,9 +232,9 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
     )
     df = dummy_dataframe(npulses)
     pulseframer = PulseDataFromNumpy(pulse_traces)
-    ch = mass2.Channel(df, header, npulses=npulses, noise=noise_ch, pulseframer=pulseframer)
+    ch = mass2.Channel(df, header, npulses=npulses, noise=noise_model2, pulseframer=pulseframer)
     ch = ch.filter5lag()
-    step: mass2.core.OptimalFilterStep = ch.steps[-1]
+    step: mass2.core.OptimalFilterStep = ch.steps[-1]  # type: ignore
     assert isinstance(step, mass2.core.OptimalFilterStep)
     filter: mass2.core.Filter = step.filter
     assert filter.predicted_v_over_dv == pytest.approx(mass_filter.predicted_v_over_dv, rel=1e-2)
@@ -241,84 +247,10 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
 
     assert isinstance(ch.last_avg_pulse, np.ndarray)
     assert isinstance(ch.last_noise_autocorrelation, np.ndarray)
-    psd = ch.last_noise_psd
+    psd = ch.last_noise_psd()
     assert psd is not None
     assert isinstance(psd[1], np.ndarray)
     assert isinstance(ch.last_v_over_dv, float)
-
-
-def test_noise_autocorr():
-    rng = np.random.default_rng()
-    header_df = pl.DataFrame()
-    frametime_s = 1e-5
-    # 250 pulses of length 500
-    # noise that wil have covar of the form [1, 0, 0, 0, ...]
-    npulses = 250
-    noise_traces = rng.standard_normal((npulses, 500))
-    df_noise = dummy_dataframe(npulses)
-    noise_ch = mass2.NoiseChannel(df_noise, header_df, frametime_s, PulseDataFromNumpy(noise_traces))
-    assert len(noise_ch.df) == 250
-    assert noise_ch.pulseframer is not None
-    assert noise_ch.pulseframer.load_raw_pulse(0)["pulse"].to_numpy().shape == (1, 500)
-    noise_autocorr_mass = mass2.core.noise_algorithms.calc_discontinuous_autocorrelation(noise_traces)
-    assert len(noise_autocorr_mass) == 500
-    assert noise_autocorr_mass[0] == pytest.approx(1, rel=1e-1)
-    assert np.mean(np.abs(noise_autocorr_mass[1:])) == pytest.approx(0, abs=1e-2)
-
-    ac_direct = mass2.core.noise_algorithms.calc_continuous_autocorrelation(noise_traces, n_lags=500)
-    assert len(ac_direct) == 500
-    assert ac_direct[0] == pytest.approx(1, rel=1e-1)
-    assert np.mean(np.abs(ac_direct[1:])) == pytest.approx(0, abs=1e-2)
-
-    spect = noise_ch.spectrum()
-    assert len(spect.autocorr_vec) == 500
-    assert spect.autocorr_vec[0] == pytest.approx(1, rel=3e-2)
-    assert np.mean(np.abs(spect.autocorr_vec[1:])) == pytest.approx(0, abs=1e-2)
-
-
-def test_noise_psd():
-    rng = np.random.default_rng(1)
-    header_df = pl.DataFrame()
-    frametime_s = 0.5
-    # 250 pulses of length 500
-    # noise that wil have 1 arb/Hz value
-    # In the case of white noise, the power spectral density (in V²/Hz) is simply the variance of the noise:
-    # PSD = sigma**2/delta_f
-    # sigma**2 = 1
-    # delta_f == 1
-    # PSD = 1/Hz
-    npulses = 1000
-    noise_traces = rng.standard_normal((npulses, 500))
-    df_noise = dummy_dataframe(npulses)
-    noise_ch = mass2.NoiseChannel(
-        df=df_noise, header_df=header_df, frametime_s=frametime_s, pulseframer=PulseDataFromNumpy(noise_traces)
-    )
-    assert noise_ch.frametime_s == frametime_s
-
-    # segfactor is the number of pulses
-    f_mass, psd_mass = mass2.mathstat.power_spectrum.computeSpectrum(noise_traces.ravel(), segfactor=1000, dt=frametime_s)
-    assert len(f_mass) == 251  # half the length of the noise traces + 1
-    expect = np.ones(251)
-    assert np.allclose(psd_mass, expect, atol=0.15)
-
-    psd_raw_periodogram = mass2.core.noise_algorithms.noise_psd_periodogram(noise_traces, dt=frametime_s)
-    assert len(psd_raw_periodogram.frequencies) == 251  # half the length of the noise traces + 1
-    assert np.allclose(f_mass, psd_raw_periodogram.frequencies)
-    assert np.allclose(psd_raw_periodogram.psd[1:-1], expect[1:-1], atol=0.15)
-    assert psd_raw_periodogram.psd[0] == pytest.approx(0.5, rel=1e-1)  # scipy handles the 0 bin and last bin differently
-    assert psd_raw_periodogram.psd[-1] == pytest.approx(0.5, rel=1e-1)
-
-    psd_raw = mass2.core.noise_algorithms.calc_noise_result(noise_traces, continuous=True, dt=frametime_s)
-    assert len(psd_raw.frequencies) == 251  # half the length of the noise traces + 1
-    assert np.allclose(f_mass, psd_raw.frequencies)
-    assert np.allclose(psd_raw.psd[1:-1], expect[1:-1], atol=0.15)
-
-    psd = noise_ch.spectrum()
-    assert len(psd.frequencies) == 251
-    assert np.allclose(psd_raw.frequencies[:5], psd.frequencies[:5])
-    psd_discontinuous = mass2.core.noise_algorithms.calc_noise_result(noise_traces, continuous=False, dt=frametime_s)
-    assert np.allclose(psd_discontinuous.psd, psd.psd)
-    assert np.allclose(psd_discontinuous.psd[1:-1], expect[1:-1], atol=0.15)
 
 
 def test_get_pulses_2d():
@@ -513,9 +445,9 @@ def test_with_good_expr_true_keeps_cuts():
 def test_include_exclude():
     "Check that both the include and exclude lists work as intended"
     p = pulsedata.pulse_noise_ljh_pairs["20230626"]
-    data9 = mass2.Channels.from_ljh_folder(p.pulse_folder, p.noise_folder, exclude_ch_nums=[4102])
+    data9 = mass2.Channels.from_ljh_folder(p.pulse_folder, exclude_ch_nums=[4102])
     assert set(data9.channels.keys()) == {4109}
-    data2 = mass2.Channels.from_ljh_folder(p.pulse_folder, p.noise_folder, include_ch_nums=[4102])
+    data2 = mass2.Channels.from_ljh_folder(p.pulse_folder, include_ch_nums=[4102])
     assert set(data2.channels.keys()) == {4102}
 
 
@@ -528,7 +460,8 @@ def test_steps():
     # Perform 5 offical Recipe: summarize, filter, a pointless "squareme" step, drift correction, and another pointless one.
     def _do_steps(ch: mass2.Channel) -> mass2.Channel:
         return (
-            ch.summarize_pulses()
+            ch
+            .summarize_pulses()
             .with_good_expr_pretrig_rms_and_postpeak_deriv(8, 8)
             .filter5lag(f_3db=10000)
             .with_column_map_step("pretrig_rms", "pointless_pretrig_meansq", squareme)

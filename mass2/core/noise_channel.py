@@ -151,11 +151,13 @@ class NoiseChannel:
         return False
 
     @classmethod
-    def from_ljh(cls, path: str | Path) -> "NoiseChannel":
+    def from_ljh(cls, path: str | Path, transform_raw: Callable | None = None) -> "NoiseChannel":
         """Create a NoiseChannel by loading data from the given LJH file path."""
         ljh = mass2.LJHFile.open(path)
         df, header_df = ljh.to_polars()
-        noise_channel = cls(df, header_df, header_df["Timebase"][0], path=str(path), channum=ljh.channum, pulseframer=ljh)
+        noise_channel = cls(
+            df, header_df, header_df["Timebase"][0], path=str(path), channum=ljh.channum, pulseframer=ljh, transform_raw=transform_raw
+        )
         return noise_channel
 
     def __getstate__(self) -> dict[str, Any]:

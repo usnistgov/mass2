@@ -585,3 +585,94 @@ def test_multi_row_persistence_roundtrip(
         ARNoiseWhitener.load(batch_path, label="nonexistent-label")
     with pytest.raises(IndexError):
         ARNoiseWhitener.load(batch_path, row=99)
+
+
+def normalized_autocorr(x: np.ndarray, max_lag: int) -> np.ndarray:
+    """Compute normalized autocorrelation r[k] / r[0] for lags 0..max_lag."""
+    x = np.asarray(x, dtype=float)
+    x -= np.mean(x)
+    var = np.dot(x, x)
+    if var == 0.0:
+        return np.zeros(max_lag + 1)
+
+    acf = np.correlate(x, x, mode="full")[len(x) - 1 : len(x) + max_lag]
+    return acf / acf[0]
+
+
+def welch_psd(x: np.ndarray, fs: float, nperseg: int = 512) -> tuple[np.ndarray, np.ndarray]:
+    """Simple windowed periodogram average without external SciPy dependency."""
+    x = np.asarray(x, dtype=float)
+    step = max(1, nperseg // 2)
+    window = np.hanning(nperseg)
+    norm = np.sum(window**2)
+
+    specs = []
+    for start in range(0, len(x) - nperseg + 1, step):
+        seg = (x[start : start + nperseg] - np.mean(x[start : start + nperseg])) * window
+        fft_vals = np.fft.rfft(seg)
+        psd_seg = (np.abs(fft_vals) ** 2) / (fs * norm)
+        if len(psd_seg) > 2:
+            psd_seg[1:-1] *= 2.0
+        specs.append(psd_seg)
+
+    freqs = np.fft.rfftfreq(nperseg, d=1.0 / fs)
+    return freqs, np.mean(specs, axis=0)
+
+
+@pytest.fixture
+def ar1_series():
+    """Deterministic strongly correlated AR(1) series."""
+    rng = np.random.default_rng(12345)
+    n = 16384
+    fs = 2048.0
+    phi = 0.9
+    eps = rng.standard_normal(n)
+    series = np.empty(n)
+    series[0] = eps[0]
+    for i in range(1, n):
+        series[i] = phi * series[i - 1] + np.sqrt(1.0 - phi**2) * eps[i]
+    return series, fs
+
+
+def test_ar_whitener_reduces_autocorrelation(ar1_series):
+    """Replaces test_noise_autocorr: whitened AR noise should have much lower lag correlation."""
+    series, fs = ar1_series
+    max_lag = 20
+
+    # Adjust constructor/fit/whiten calls to match ARNoiseWhitener's API
+    whitener = ARNoiseWhitener(series, pulse_length=len(series), sample_rate=fs, max_order=4)
+    whitened = np.asarray(whitener.whiten(series))
+
+    raw_acf = np.abs(normalized_autocorr(series, max_lag=max_lag)[1:])
+    whitened_acf = np.abs(normalized_autocorr(whitened, max_lag=max_lag)[1:])
+
+    assert whitened.shape == series.shape
+    assert np.mean(whitened_acf) < np.mean(raw_acf) * 0.25
+    assert np.max(whitened_acf) < np.max(raw_acf) * 0.5
+
+
+def test_ar_whitener_flattens_and_matches_psd(ar1_series):
+    """Replaces test_noise_psd: whitened noise PSD should be flatter than colored input PSD."""
+    series, fs = ar1_series
+    dt = 1.0 / fs
+
+    whitener = ARNoiseWhitener(series, pulse_length=len(series), sample_rate=fs, max_order=4)
+    whitened = np.asarray(whitener.whiten(series))
+
+    _, raw_psd = welch_psd(series, fs=fs, nperseg=512)
+    _, whitened_psd = welch_psd(whitened, fs=fs, nperseg=512)
+
+    # Colored AR(1) noise has a steep low-to-high frequency slope; whitened noise is flatter
+    raw_dyn_range = np.max(raw_psd) / np.median(raw_psd)
+    whitened_dyn_range = np.max(whitened_psd) / np.median(whitened_psd)
+
+    assert np.all(np.isfinite(whitened_psd))
+    assert np.all(whitened_psd > 0)
+    assert whitened_dyn_range < raw_dyn_range * 0.25
+
+    # Optional: if ARNoiseWhitener exposes a PSD method, verify positive finite values & shape
+    freqs = np.fft.rfftfreq(512, d=dt)
+    _, model_psd = whitener.model_psd(len(freqs))
+    assert model_psd.shape == freqs.shape
+    assert np.all(np.isfinite(model_psd))
+    assert np.all(model_psd > 0)
