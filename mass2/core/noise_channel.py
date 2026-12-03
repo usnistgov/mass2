@@ -285,6 +285,7 @@ def compute_and_cache_noise_analysis(
         globpath = list(noise_folder.glob(filename))
         if len(globpath) == 0:
             print(f"Cannot analyze chan {ch_num:4d}. No file found as {noise_folder}/{filename}")
+            models_by_ch[ch_num] = None
             continue
         if len(globpath) > 1:
             print(f"Ambiguous      chan {ch_num:4d}. {len(globpath)} files found as {noise_folder}/{filename}")
