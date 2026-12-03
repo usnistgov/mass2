@@ -4,7 +4,7 @@ Data structures and methods for handling a group of microcalorimeter channels.
 
 from dataclasses import dataclass, field
 import dataclasses
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from numpy.typing import ArrayLike
 from typing import Any
 import polars as pl
@@ -165,7 +165,7 @@ class Channels:
     def plot_hists(
         self,
         col: str,
-        bin_edges: ArrayLike,
+        bin_edges: Sequence[float],
         group_by_col: bool,
         axis: plt.Axes | None = None,
         use_expr: pl.Expr | None = None,
@@ -337,7 +337,7 @@ class Channels:
         n_expected = len(plot_these_chan)
         for i, ch_num in enumerate(plot_these_chan):
             ch = self.channels[ch_num]
-            freqpsd = ch.last_noise_psd
+            freqpsd = ch.last_noise_psd(model=False)
             if freqpsd is not None:
                 freq, psd = freqpsd
                 axis.plot(freq, psd, color=colormap(i / n_expected), label=f"Chan {ch_num}")
@@ -486,7 +486,7 @@ class Channels:
     @classmethod
     def from_off_paths(cls, off_paths: Iterable[str | Path], description: str) -> "Channels":
         """Create an instance from a sequence of OFF-file paths"""
-        channels = {}
+        channels: dict[int, Channel] = {}
         for path in off_paths:
             ch = Channel.from_off(mass2.core.OffFile(str(path)))
             if ch.header.ch_num in channels:
@@ -1095,10 +1095,11 @@ class Channels:
             if pulseframer is None and reloadable:
                 df = df_with_raw_location
             df_history = [df] * len(ch.steps)
-            noise = None
             if ch.header.noise_data_source is not None and os.path.exists(ch.header.noise_data_source):
                 noise = mass2.NoiseChannel.from_ljh(ch.header.noise_data_source)
-            return dataclasses.replace(ch, df=df, df_history=df_history, pulseframer=pulseframer, noise=noise)
+                noise_model = noise.model_noise()
+                ch = dataclasses.replace(ch, noise=noise_model)
+            return dataclasses.replace(ch, df=df, df_history=df_history, pulseframer=pulseframer)
 
         with ZipFile(path, "r") as zf:
             pickle_file = "data_all.pkl"
