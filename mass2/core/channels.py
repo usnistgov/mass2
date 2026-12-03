@@ -443,47 +443,6 @@ class Channels:
         return id(self) == id(other)
 
     @classmethod
-    def from_ljh_path_pairs(cls, pulse_noise_pairs: Iterable[tuple[str, str | None]], description: str) -> "Channels":
-        """
-        Create a :class:`Channels` instance from pairs of LJH files.
-
-        Args:
-            pulse_noise_pairs (List[Tuple[str, str | None]]):
-                A list of `(pulse_path, noise_path)` tuples, where each entry contains
-                the file path to a pulse LJH file and its corresponding noise LJH file.
-            description (str):
-                A human-readable description for the resulting Channels object.
-
-        Returns:
-            Channels:
-                A Channels object with one :class:`Channel` per `(pulse_path, noise_path)` pair.
-
-        Raises:
-            AssertionError:
-                If two input files correspond to the same channel number.
-
-        Notes:
-            Each channel is created via :meth:`Channel.from_ljh`.
-            The channel number is taken from the LJH file header and used as the key
-            in the returned Channels mapping.
-
-        Examples:
-            >>> pairs = [
-            ...     ("datadir/run0000_ch0000.ljh", "datadir/run0001_ch0000.ljh"),
-            ...     ("datadir/run0000_ch0001.ljh", "datadir/run0001_ch0001.ljh"),
-            ... ]
-            >>> channels = Channels.from_ljh_path_pairs(pairs, description="Test run")
-            >>> list(channels.keys())
-            [0, 1]
-        """
-        channels: dict[int, Channel] = {}
-        for pulse_path, noise_path in pulse_noise_pairs:
-            channel = Channel.from_ljh(pulse_path, noise_path)
-            assert channel.header.ch_num not in channels.keys()
-            channels[channel.header.ch_num] = channel
-        return cls(channels, description)
-
-    @classmethod
     def from_off_paths(cls, off_paths: Iterable[str | Path], description: str) -> "Channels":
         """Create an instance from a sequence of OFF-file paths"""
         channels: dict[int, Channel] = {}
@@ -495,29 +454,34 @@ class Channels:
         return cls(channels, description)
 
     @classmethod
+    def from_ljh_paths(cls, ljh_paths: Iterable[str | Path], description: str) -> "Channels":
+        """Create an instance from a sequence of LJH-file paths."""
+        channels: dict[int, Channel] = {}
+        for path in ljh_paths:
+            ch = Channel.from_ljh(path)
+            if ch.header.ch_num in channels:
+                raise ValueError(f"more than one LJH file has channel number {ch.header.ch_num} (latest: {path})")
+            channels[ch.header.ch_num] = ch
+        return cls(channels, description)
+
+    @classmethod
     def from_ljh_folder(
         cls,
         pulse_folder: str | Path,
-        noise_folder: str | Path | None = None,
         limit: int | None = None,
         exclude_ch_nums: list[int] | None = None,
         include_ch_nums: list[int] | None = None,
     ) -> "Channels":
-        """Create a `Channels` instance from a directory of pulse LJH files and optional noise files.
+        """Create a `Channels` instance from a directory of pulse LJH files.
+        (Noise is added later, optionally, using method `add_noise_analysis`)
 
         Discovers pulse LJH files in `pulse_folder` (optionally filtered by channel number or
-        truncated to at most `limit`) and either pairs each pulse file with an empty noise path or
-        matches pulse and noise files by channel number in `noise_folder` before delegating
-        to `from_ljh_path_pairs`.
+        truncated to at most `limit`).
 
         Parameters
         ----------
         pulse_folder : str | Path
             Path to an existing directory containing pulse LJH files.
-        noise_folder : str | Path | None, optional
-            Path to an existing directory containing matching noise LJH files paired by
-            channel number. When `None`, pulse files are paired with empty noise paths,
-            by default None
         limit : int | None, optional
             Maximum number of pulse/noise pairs to include, or `None` for no limit, by default None
         exclude_ch_nums : list[int] | None, optional
@@ -534,30 +498,20 @@ class Channels:
         Raises
         ------
         AssertionError
-            If `pulse_folder` does not exist as a directory, or `noise_folder` is given and
-            does not exist as a directory.
+            If `pulse_folder` does not exist as a directory.
         """
-        assert os.path.isdir(pulse_folder), f"{pulse_folder=} {noise_folder=}"
+        assert os.path.isdir(pulse_folder), f"{pulse_folder=}"
         pulse_folder = str(pulse_folder)
         if exclude_ch_nums is None:
             exclude_ch_nums = []
-        if noise_folder is None:
-            paths = ljhutil.find_ljh_files(pulse_folder, exclude_ch_nums=exclude_ch_nums, include_ch_nums=include_ch_nums)
-            if limit is not None:
-                paths = paths[:limit]
-            pairs = [(path, None) for path in paths]
-        else:
-            assert os.path.isdir(noise_folder), f"noise_folder should be directory but isn't: {pulse_folder=} {noise_folder=}"
-            noise_folder = str(noise_folder)
-            pairs = ljhutil.match_files_by_channel(
-                pulse_folder, noise_folder, limit=limit, exclude_ch_nums=exclude_ch_nums, include_ch_nums=include_ch_nums
-            )
-        description = f"from_ljh_folder {pulse_folder=} {noise_folder=}"
+
+        paths = ljhutil.find_ljh_files(pulse_folder, exclude_ch_nums=exclude_ch_nums, include_ch_nums=include_ch_nums)
+        if limit is not None:
+            paths = paths[:limit]
+        description = f"from_ljh_folder {pulse_folder=}"
         print(f"{description}")
-        print(f"   from_ljh_folder has {len(pairs)} pairs")
-        data = cls.from_ljh_path_pairs(pairs, description)
-        print(f"   and the Channels obj has {len(data.channels)} pairs")
-        return data
+        print(f"   from_ljh_folder has {len(paths)} LJH paths")
+        return cls.from_ljh_paths(paths, description)
 
     def get_an_ljh_path(self) -> Path:
         """Return the path to a representative one of the LJH files used to create this Channels object."""
