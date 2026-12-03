@@ -34,7 +34,6 @@ from .optimal_filtering import FilterMaker
 from .drift_correction import DriftCorrectStep, TimeDriftCorrectStep
 from .recipe import Recipe, RecipeStep, SummarizeStep, ChangeTimeZoneStep
 from .noise_algorithms import NoiseModel
-from .noise_channel import NoiseChannel
 
 _local_timezone_name = tzlocal.get_localzone_name()
 
@@ -486,7 +485,9 @@ class Channel:
                 else:
                     text = f"Pulse {text2}"
                 annotation.set_text(text)
-                annotation.get_bbox_patch().set_alpha(0.75)
+                patch = annotation.get_bbox_patch()
+                if patch:
+                    patch.set_alpha(0.75)
 
             def hover(event: MouseEvent) -> None:
                 """Callback to be used when mouse hovers near a plotted point
@@ -1455,27 +1456,19 @@ class Channel:
     def from_ljh(
         cls,
         path: str | Path,
-        noise_path: str | Path | None = None,
         keep_posix_usec: bool = False,
         transform_raw: Callable | None = None,
         max_pulses: int | None = None,
     ) -> "Channel":
-        """Load a Channel from an LJH file, optionally with a NoiseChannel from a corresponding noise LJH file."""
-        if not noise_path:
-            noise_channel = None
-        else:
-            noise_channel = NoiseChannel.from_ljh(noise_path)
+        """Load a Channel from an LJH file."""
         ljh = mass2.LJHFile.open(path, max_pulses=max_pulses)
         df, header_df = ljh.to_polars(keep_posix_usec=keep_posix_usec)
         header = dataclasses.replace(ChannelHeader.from_ljh_header_df(header_df), n_presamples=ljh.npresamples)
-        if noise_path:
-            header = dataclasses.replace(header, noise_data_source=str(noise_path))
         channel = cls(
             df,
             header=header,
             npulses=ljh.npulses,
             subframediv=ljh.subframediv,
-            noise=noise_channel,
             transform_raw=transform_raw,
             pulseframer=ljh,
         )
@@ -1601,13 +1594,14 @@ class Channel:
             })
             framer = PulseDataFromNumpy(ndata.T)
             nch = mass2.NoiseChannel(noise_df, noise_header, frametime_s, pulseframer=framer)
+            noise_model = nch.model_noise()
 
         source = os.path.basename(pulse_fname)
         header = ChannelHeader(
             description, source, ch_num, frametime_s, n_presamples=npresamples, n_samples=nsamples, df=pl.DataFrame()
         )
         framer = PulseDataFromNumpy(pdata.T)
-        return cls(pulse_df, header, npulses, noise=nch, pulseframer=framer)
+        return cls(pulse_df, header, npulses, noise=noise_model, pulseframer=framer)
 
     @classmethod
     def combine_channels(cls, sourcename: str, constituents: dict[str, "Channel"]) -> "Channel":

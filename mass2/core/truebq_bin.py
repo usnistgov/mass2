@@ -82,7 +82,8 @@ class TriggerResult:
 
         # trigger indices (raw) → restrict to plotted window → convert to decimated indices
         trig_inds_raw = (
-            pl.DataFrame({"trig_inds": self.trig_inds})
+            pl
+            .DataFrame({"trig_inds": self.trig_inds})
             .filter(pl.col("trig_inds").is_between(raw_start, raw_stop))
             .to_series()
             .to_numpy()
@@ -138,6 +139,7 @@ class TriggerResult:
             npre + npost,
             max_noise_triggers=1000,
         )
+        noise_model = noise.model_noise()
         inds = self.trig_inds[self.trig_inds > npre]
         inds = inds[inds < (len(self.data_source.data) - npre - npost)]  # ensure all inds inbounds
         pulses = gather_pulses_from_inds_numpy_contiguous(self.data_source.data, npre=npre, nsamples=npre + npost, inds=inds)
@@ -155,7 +157,9 @@ class TriggerResult:
             npre + npost,
             self.data_source.header_df,
         )
-        ch = Channel(df, ch_header, npulses=len(pulses), noise=noise, pulseframer=misc.PulseDataFromNumpy(df["pulse"].to_numpy()))
+        ch = Channel(
+            df, ch_header, npulses=len(pulses), noise=noise_model, pulseframer=misc.PulseDataFromNumpy(df["pulse"].to_numpy())
+        )
         return ch
 
     def to_channel_mmap(
@@ -172,6 +176,7 @@ class TriggerResult:
             npre + npost,
             max_noise_triggers=1000,
         )
+        noise_model = noise.model_noise()
         inds = self.trig_inds[self.trig_inds > npre]  # ensure all inds inbounds
         inds = inds[inds < (len(self.data_source.data) - npre - npost)]  # ensure all inds inbounds
         pulses = gather_pulses_from_inds_numpy_contiguous_mmap_with_cache(
@@ -195,7 +200,9 @@ class TriggerResult:
             npre + npost,
             self.data_source.header_df,
         )
-        ch = Channel(df, ch_header, npulses=len(pulses), noise=noise, pulseframer=misc.PulseDataFromNumpy(df["pulse"].to_numpy()))
+        ch = Channel(
+            df, ch_header, npulses=len(pulses), noise=noise_model, pulseframer=misc.PulseDataFromNumpy(df["pulse"].to_numpy())
+        )
         return ch
 
     # def to_summarized_channel(
