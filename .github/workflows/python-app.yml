@@ -64,9 +64,7 @@ jobs:
 
     - name: Check formatting with ruff
       if: matrix.python-version == '3.14'
-      uses: astral-sh/ruff-action@v4
-      with:
-        args: "format --check -diff"
+      run: uv run --frozen ruff format --check --diff
 
     # - name: Detect changed files during a Workflow run and commit them back to the repository
     #   uses: stefanzweifel/git-auto-commit-action@v6
