@@ -2,6 +2,7 @@
 Hold a class to represent a channel with noise data only, and to analyze its noise characteristics.
 """
 
+import multiprocessing as mp
 import numpy as np
 import os
 import polars as pl
@@ -178,6 +179,7 @@ def _run_noise_pool(
     max_workers: int,
     progress: Progress,
     task_id: Any,
+    mp_start_method: str | None = "spawn",
 ) -> tuple[dict[int, ARNoiseWhitener], bool]:
     """Execute noise analysis tasks across a process pool and advance progress."""
     results: dict[int, ARNoiseWhitener] = {}
@@ -197,7 +199,8 @@ def _run_noise_pool(
         return results, pool_broken
 
     # With 2+ workers and 2+ processes to run, run them in parallel
-    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+    ctx = mp.get_context(mp_start_method) if mp_start_method is not None else None
+    with ProcessPoolExecutor(max_workers=max_workers, mp_context=ctx) as executor:
         future_to_task = {
             executor.submit(_analyze_one_channel_noise, noise_file, max_order): (
                 ch_num,
