@@ -62,10 +62,6 @@ jobs:
     - name: Display Python version
       run: python -c "import sys; print(sys.version)"
 
-    - name: Check formatting with ruff
-      if: matrix.python-version == '3.14'
-      run: uv run --frozen ruff format --check --diff
-
     # - name: Detect changed files during a Workflow run and commit them back to the repository
     #   uses: stefanzweifel/git-auto-commit-action@v6
     #   with:
@@ -80,6 +76,10 @@ jobs:
 
     - name: Test with pytest
       run: uv run --frozen pytest
+
+    - name: Check formatting with ruff
+      if: matrix.python-version == '3.14'
+      run: uv run --frozen ruff format --check --diff
 
     - name: Run mypy to check type annotations
       if: matrix.python-version == '3.14'
