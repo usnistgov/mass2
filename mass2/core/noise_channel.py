@@ -170,8 +170,7 @@ class NoiseChannel:
 
 def _analyze_one_channel_noise(noise_file: Path, max_order: int) -> ARNoiseWhitener:
     noise_chan = NoiseChannel.from_ljh(noise_file)
-    model = noise_chan.model_noise(max_order=max_order)
-    return model
+    return noise_chan.model_noise(max_order=max_order)
 
 
 def _run_noise_pool(
@@ -183,7 +182,21 @@ def _run_noise_pool(
     """Execute noise analysis tasks across a process pool and advance progress."""
     results: dict[int, ARNoiseWhitener] = {}
     pool_broken = False
+    if len(tasks) == 0:
+        return results, pool_broken
 
+    # Avoid overhead of spawning processes if there's no parallel work to do
+    if max_workers == 1 or len(tasks) == 1:
+        for ch_num, noise_file, max_order in tasks:
+            try:
+                results[ch_num] = _analyze_one_channel_noise(noise_file, max_order)
+            except Exception as exc:
+                progress.console.print(f"[red]Failed chan {ch_num} ({noise_file.name}, order={max_order}):[/red] {exc}")
+            finally:
+                progress.advance(task_id, 1)
+        return results, pool_broken
+
+    # With 2+ workers and 2+ processes to run, run them in parallel
     with ProcessPoolExecutor(max_workers=max_workers) as executor:
         future_to_task = {
             executor.submit(_analyze_one_channel_noise, noise_file, max_order): (
