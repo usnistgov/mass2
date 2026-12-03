@@ -8,13 +8,14 @@ import pulsedata
 def load_data():
     pairs = pulsedata.pulse_noise_ljh_pairs["bessy_20240727"]
     shorter_pulse_files = pairs.pulse_folder / ".." / "0001"
-    return mass2.Channels.from_ljh_folder(shorter_pulse_files, pairs.noise_folder)
+    return mass2.Channels.from_ljh_folder(shorter_pulse_files).add_noise_analysis(pairs.noise_folder)
 
 
 def all_steps(ch: mass2.Channel) -> mass2.Channel:
     use_dc = pl.lit(True)
     return (
-        ch.summarize_pulses()
+        ch
+        .summarize_pulses()
         .with_good_expr_pretrig_rms_and_postpeak_deriv(8, 8)
         .filter5lag(f_3db=10000)
         .driftcorrect(indicator_col="pretrig_mean", uncorrected_col="5lagy", use_expr=use_dc)

@@ -1603,6 +1603,9 @@ class Channel:
         framer = PulseDataFromNumpy(pdata.T)
         return cls(pulse_df, header, npulses, noise=noise_model, pulseframer=framer)
 
+    def with_noise(self, noise_model: NoiseModel) -> "Channel":
+        return replace(self, noise=noise_model)
+
     @classmethod
     def combine_channels(cls, sourcename: str, constituents: dict[str, "Channel"]) -> "Channel":
         """Combine 2 or more channels into 1 (they presumably correspond to one microcalorimeter used
