@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import numpy as np
+import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pylab as plt
@@ -1972,3 +1973,44 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
             "psd_ar": psd_ar,
         }
         return obj
+
+
+def load_cached_noise_analysis(
+    resolved_cache: str | Path, channel_numbers: Iterable[int], pulse_length: int, project_offset: bool
+) -> dict[int, NoiseModel | None]:
+    models_by_ch: dict[int, NoiseModel | None] = {}
+    scan_cols = ["model_id", "pulse_length", "sample_rate", "project_offset", "metadata_json"]
+    meta_table = pq.read_table(resolved_cache, columns=scan_cols)
+    if meta_table.num_rows == 0:
+        return models_by_ch
+
+    base_df = pl.from_arrow(meta_table.drop(["metadata_json"]))
+    assert isinstance(base_df, pl.DataFrame)
+    parsed_meta = [json.loads(s) if s else {} for s in meta_table["metadata_json"].to_pylist()]
+    meta_df = pl.from_dicts(parsed_meta, strict=False).with_row_index("_row_idx")
+    scan_df = pl.concat([base_df, meta_df], how="horizontal")
+
+    needed_row_indices: list[int] = []
+    row_to_ch: dict[int, int] = {}
+    for ch_num in channel_numbers:
+        # fs = float(1.0 / ch.header.frametime_s)
+        if "channum" not in scan_df.columns:
+            break
+        hits = scan_df.filter(
+            (pl.col("channum") == ch_num)
+            & (pl.col("pulse_length") == pulse_length)
+            & (pl.col("project_offset") == bool(project_offset))
+            # & (pl.col("sample_rate") == fs)
+        )
+        if hits.height > 0:
+            row_idx = int(hits["_row_idx"][-1])
+            needed_row_indices.append(row_idx)
+            row_to_ch[row_idx] = ch_num
+
+    # Full load only for matching rows
+    if needed_row_indices:
+        full_table = pq.read_table(resolved_cache)
+        for idx in needed_row_indices:
+            ch_num = row_to_ch[idx]
+            models_by_ch[ch_num] = ARNoiseWhitener.from_row_dict(full_table.slice(idx, 1).to_pylist()[0])
+    return models_by_ch

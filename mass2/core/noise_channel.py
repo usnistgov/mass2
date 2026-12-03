@@ -2,16 +2,28 @@
 Hold a class to represent a channel with noise data only, and to analyze its noise characteristics.
 """
 
-from typing import Any
-from collections.abc import Callable
+import numpy as np
+import os
+import polars as pl
+from collections.abc import Callable, Collection, Sequence
+from dataclasses import dataclass
 from numpy.typing import NDArray
 from pathlib import Path
-from dataclasses import dataclass
-import polars as pl
-import numpy as np
+from typing import Any
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
+from rich.progress import (
+    BarColumn,
+    Progress,
+    SpinnerColumn,
+    TaskProgressColumn,
+    TextColumn,
+    TimeRemainingColumn,
+)
+
 import mass2
 from .misc import PulseDataFramer
-from .noise_algorithms import ARNoiseWhitener
+from .noise_algorithms import NoiseModel, ARNoiseWhitener
 
 
 @dataclass(frozen=True)
@@ -151,3 +163,150 @@ class NoiseChannel:
         state = self.__dict__.copy()
         state.pop("pulseframer", None)
         return state
+
+
+def _analyze_one_channel_noise(noise_file: Path, max_order: int) -> ARNoiseWhitener:
+    noise_chan = NoiseChannel.from_ljh(noise_file)
+    model = noise_chan.model_noise(max_order=max_order)
+    return model
+
+
+def _run_noise_pool(
+    tasks: Sequence[tuple[int, Path, int]],
+    max_workers: int,
+    progress: Progress,
+    task_id: Any,
+) -> tuple[dict[int, ARNoiseWhitener], bool]:
+    """Execute noise analysis tasks across a process pool and advance progress."""
+    results: dict[int, ARNoiseWhitener] = {}
+    pool_broken = False
+
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        future_to_task = {
+            executor.submit(_analyze_one_channel_noise, noise_file, max_order): (
+                ch_num,
+                noise_file,
+                max_order,
+            )
+            for ch_num, noise_file, max_order in tasks
+        }
+
+        for future in as_completed(future_to_task):
+            ch_num, noise_file, max_order = future_to_task[future]
+            try:
+                results[ch_num] = future.result()
+            except BrokenProcessPool:
+                progress.console.print("[red]Process pool broke due to a worker crash; stopping remaining checks.[/red]")
+                pool_broken = True
+                break
+            except Exception as exc:
+                progress.console.print(f"[red]Failed chan {ch_num} ({noise_file.name}, order={max_order}):[/red] {exc}")
+            finally:
+                progress.advance(task_id, 1)
+
+    return results, pool_broken
+
+
+def _parallel_compute_noise_analysis(
+    tasks: Sequence[tuple[int, Path, int]], *, max_workers_cap: int = 16
+) -> dict[int, ARNoiseWhitener]:
+    total_jobs = len(tasks)
+    if total_jobs == 0:
+        return {}
+
+    cpu_budget = os.cpu_count() or 1
+    max_workers = max(1, min(total_jobs, max_workers_cap, cpu_budget))
+
+    progress_columns = [
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TaskProgressColumn(),
+        TimeRemainingColumn(),
+    ]
+
+    with Progress(*progress_columns) as progress:
+        task_id = progress.add_task("Analyzing noise records", total=total_jobs)
+        try:
+            results, pool_broken = _run_noise_pool(tasks, max_workers, progress, task_id)
+        except BrokenProcessPool:
+            progress.console.print("[red]Process pool terminated abruptly during shutdown.[/red]")
+            return {}
+
+        if not pool_broken:
+            progress.update(task_id, description="Finished analyzing noise records")
+
+    return results
+
+
+def compute_and_cache_noise_analysis(
+    resolved_cache: Path | None,
+    noise_folder: str | Path,
+    missing_ch_nums: Collection[int],
+    max_order: int = 256,
+    noise_raw_prefix: str = "",
+    noise_raw_suffix: str = "ljh",
+) -> dict[int, NoiseModel | None]:
+    """Fit AR noise models for missing channels in parallel and append valid models to cache.
+
+    Parameters
+    ----------
+    resolved_cache : Path | None
+        Destination cache path where newly fitted `ARNoiseWhitener` models are appended.
+        If `None`, models are returned without writing to disk.
+    noise_folder : str | Path
+        Directory containing raw noise files matching
+        ``{noise_raw_prefix}*_chan{ch_num}.{noise_raw_suffix}``.
+    missing_ch_nums : Collection[int]
+        Channel numbers that need noise models computed.
+    max_order : int, optional
+        Maximum autoregressive order passed to `NoiseChannel.model_noise`. Default is 256.
+    noise_raw_prefix : str, optional
+        Optional filename prefix before ``*_chan{ch_num}``. Default is `""`.
+    noise_raw_suffix : str, optional
+        File extension (without leading dot) for raw noise files. Default is `"ljh"`.
+
+    Returns
+    -------
+    dict[int, NoiseModel | None]
+        Mapping from channel number to the fitted `ARNoiseWhitener` model, or `None` if
+        the channel's noise file was missing or modeling failed.
+    """
+    print(f"There are {len(missing_ch_nums)} noise files to be fit...")
+    assert noise_folder is not None
+    noise_folder = Path(noise_folder)
+    assert noise_folder.is_dir(), f"Need valid noise_folder for cache misses {missing_ch_nums}: {noise_folder=}"
+
+    models_by_ch: dict[int, NoiseModel | None] = {}
+    tasks: list[tuple[int, Path, int]] = []
+    failed_ch_nums: list[int] = []
+    for ch_num in missing_ch_nums:
+        filename = f"{noise_raw_prefix}*_chan{ch_num}.{noise_raw_suffix}"
+        globpath = list(noise_folder.glob(filename))
+        if len(globpath) == 0:
+            print(f"Cannot analyze chan {ch_num:4d}. No file found as {noise_folder}/{filename}")
+            continue
+        if len(globpath) > 1:
+            print(f"Ambiguous      chan {ch_num:4d}. {len(globpath)} files found as {noise_folder}/{filename}")
+        noise_file = globpath[-1]
+        tasks.append((ch_num, noise_file, max_order))
+
+    computed = _parallel_compute_noise_analysis(tasks)
+    new_models: list[ARNoiseWhitener] = []
+
+    for ch_num, _, _ in tasks:
+        model = computed.get(ch_num)
+        if model is not None:
+            models_by_ch[ch_num] = model
+            new_models.append(model)
+        else:
+            models_by_ch[ch_num] = None
+            failed_ch_nums.append(ch_num)
+
+    if failed_ch_nums:
+        print(f"Warning: {len(failed_ch_nums)} channel(s) failed noise modeling: {failed_ch_nums}")
+
+    if new_models and resolved_cache is not None:
+        ARNoiseWhitener.save_many(new_models, resolved_cache, append=True)
+
+    return models_by_ch

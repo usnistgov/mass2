@@ -30,6 +30,8 @@ from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
 from .recipe import Recipe
 from .misc import plot_zoomable
+from .noise_algorithms import NoiseModel, load_cached_noise_analysis
+from .noise_channel import compute_and_cache_noise_analysis
 from . import ljhutil
 
 
@@ -569,6 +571,81 @@ class Channels:
         output_dir = ljh_path.parent.parent / f"{run_num}mass2_output"
         output_dir.mkdir(parents=True, exist_ok=True)
         return output_dir / filename
+
+    def add_noise_analysis(  # ruff: ignore[too-many-locals]
+        self,
+        noise_folder: str | Path | None = None,
+        cache_path: str | Path | None = None,
+        pulse_length: int | None = None,
+        project_offset: bool = True,
+        max_order: int = 256,
+        noise_raw_prefix: str = "",
+        noise_raw_suffix: str = "ljh",
+    ) -> "Channels":
+        """Return a copy of `self` with a `NoiseModel` attached to each channel.
+
+        Looks up cached `ARNoiseWhitener` models in `noise_analysis.parquet` first using
+        lightweight column reads and Polars metadata filtering so cached channels need no
+        raw noise file on disk. Any cache misses are collected first, fitted from
+        `noise_folder`, and appended to the Parquet cache in a single batch write.
+
+        Parameters
+        ----------
+        noise_folder : str | Path | None, optional
+            Directory containing channel-paired noise LJH files used to fit cache misses.
+            Not required if all channels already hit the cache, by default None
+        cache_path : str | Path | None, optional
+            Path to `noise_analysis.parquet`; defaults to `<noise_folder>/noise_analysis.parquet`
+            when `noise_folder` is given, by default None
+        pulse_length : int | None, optional
+            Target pulse length `p` for models; defaults to each channel's `n_samples` when
+            `None`, by default None
+        project_offset : bool, optional
+            Whether `ARNoiseWhitener` projects out constant DC offsets, by default True
+        max_order : int, optional
+            Maximum Burg AR model order when fitting uncached channels, by default 256
+
+        Returns
+        -------
+        Channels
+            New `Channels` instance with updated `NoiseModel` on each channel.
+        """
+        resolved_cache = (
+            Path(cache_path)
+            if cache_path is not None
+            else (Path(noise_folder) / "noise_analysis.parquet" if noise_folder is not None else None)
+        )
+
+        # Lightweight scan + Polars metadata expansion to find matching cached row indices
+        models_by_ch: dict[int, NoiseModel | None] = {}
+        if resolved_cache is not None and resolved_cache.exists():
+            pulse_length = self.ch0.n_samples
+            models_by_ch = load_cached_noise_analysis(
+                resolved_cache, self.channels.keys(), pulse_length, project_offset=project_offset
+            )
+
+        # Identify all cache misses before fitting any
+        missing_ch_nums = [ch_num for ch_num in self.channels if ch_num not in models_by_ch]
+
+        # Fit all misses and append once to Parquet
+        if missing_ch_nums:
+            assert noise_folder is not None
+            new_models = compute_and_cache_noise_analysis(
+                resolved_cache,
+                noise_folder,
+                missing_ch_nums,
+                max_order=max_order,
+                noise_raw_prefix=noise_raw_prefix,
+                noise_raw_suffix=noise_raw_suffix,
+            )
+            models_by_ch.update(new_models)
+
+        # Return a new Channels instance with each Channel's noise model updated
+        new_channels = {
+            ch_num: dataclasses.replace(ch, noise=models_by_ch[ch_num])  # or ch.with_noise_model(...)
+            for ch_num, ch in self.channels.items()
+        }
+        return dataclasses.replace(self, channels=new_channels)
 
     def get_experiment_state_df(self, experiment_state_path: str | Path | None = None) -> pl.DataFrame:
         """Return a DataFrame containing experiment state information.
