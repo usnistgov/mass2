@@ -128,6 +128,7 @@ class NoiseChannel:
             "channum": self.channum,
             "filepath": str(self.path),
         }
+        max_order = min(max_order, pulse_length - 1)
         return ARNoiseWhitener(
             sequences=records, pulse_length=pulse_length, max_order=max_order, sample_rate=rate, label=label, metadata=metadata
         )

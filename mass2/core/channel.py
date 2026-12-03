@@ -1582,7 +1582,7 @@ class Channel:
             )
 
         if noise_fname is None:
-            nch = None
+            noise_model = None
         else:
             ndata = load(noise_fname)
             _, nnoise = ndata.shape
