@@ -30,7 +30,7 @@ from .core import (
     Channel,
     Channels,
     NoiseChannel,
-    NoiseResult,
+    ARNoiseWhitener,
     misc,
     safe_dill,
     show,

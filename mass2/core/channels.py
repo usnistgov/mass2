@@ -4,12 +4,12 @@ Data structures and methods for handling a group of microcalorimeter channels.
 
 from dataclasses import dataclass, field
 import dataclasses
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from numpy.typing import ArrayLike
 from typing import Any
 import polars as pl
 import pylab as plt
-import matplotlib
+import matplotlib.colors as mplcolors
 import numpy as np
 import joblib
 import traceback
@@ -30,6 +30,8 @@ from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
 from .recipe import Recipe
 from .misc import plot_zoomable
+from .noise_algorithms import NoiseModel, load_cached_noise_analysis
+from .noise_channel import compute_and_cache_noise_analysis
 from . import ljhutil
 
 
@@ -163,7 +165,7 @@ class Channels:
     def plot_hists(
         self,
         col: str,
-        bin_edges: ArrayLike,
+        bin_edges: Sequence[float],
         group_by_col: bool,
         axis: plt.Axes | None = None,
         use_expr: pl.Expr | None = None,
@@ -226,7 +228,7 @@ class Channels:
         self,
         limit: int | None = 20,
         channels: list[int] | None = None,
-        colormap: matplotlib.colors.Colormap = plt.cm.viridis,
+        colormap: mplcolors.Colormap = plt.cm.viridis,
         axis: plt.Axes | None = None,
     ) -> None:
         """Plot the optimal filters for the channels in this Channels object.
@@ -237,7 +239,7 @@ class Channels:
             Plot at most this many filters if not None, by default 20
         channels : list[int] | None, optional
             Plot only channels with numbers in this list if not None, by default None
-        colormap : matplotlib.colors.Colormap, optional
+        colormap : mplcolors.Colormap, optional
             The color scale to use, by default plt.cm.viridis
         axis : plt.Axes | None, optional
             A `plt.Axes` to plot on, or if None a new one, by default None
@@ -263,7 +265,7 @@ class Channels:
         self,
         limit: int | None = 20,
         channels: list[int] | None = None,
-        colormap: matplotlib.colors.Colormap = plt.cm.viridis,
+        colormap: mplcolors.Colormap = plt.cm.viridis,
         axis: plt.Axes | None = None,
     ) -> None:
         """Plot the average pulses (the signal model) for the channels in this Channels object.
@@ -274,7 +276,7 @@ class Channels:
             Plot at most this many filters if not None, by default 20
         channels : list[int] | None, optional
             Plot only channels with numbers in this list if not None, by default None
-        colormap : matplotlib.colors.Colormap, optional
+        colormap : mplcolors.Colormap, optional
             The color scale to use, by default plt.cm.viridis
         axis : plt.Axes | None, optional
             A `plt.Axes` to plot on, or if None a new one, by default None
@@ -311,7 +313,7 @@ class Channels:
         self,
         limit: int | None = 20,
         channels: list[int] | None = None,
-        colormap: matplotlib.colors.Colormap = plt.cm.viridis,
+        colormap: mplcolors.Colormap = plt.cm.viridis,
         axis: plt.Axes | None = None,
     ) -> None:
         """Plot the noise power spectrum for the channels in this Channels object.
@@ -322,7 +324,7 @@ class Channels:
             Plot at most this many filters if not None, by default 20
         channels : list[int] | None, optional
             Plot only channels with numbers in this list if not None, by default None
-        colormap : matplotlib.colors.Colormap, optional
+        colormap : mplcolors.Colormap, optional
             The color scale to use, by default plt.cm.viridis
         axis : plt.Axes | None, optional
             A `plt.Axes` to plot on, or if None a new one, by default None
@@ -335,7 +337,7 @@ class Channels:
         n_expected = len(plot_these_chan)
         for i, ch_num in enumerate(plot_these_chan):
             ch = self.channels[ch_num]
-            freqpsd = ch.last_noise_psd
+            freqpsd = ch.last_noise_psd(model=False)
             if freqpsd is not None:
                 freq, psd = freqpsd
                 axis.plot(freq, psd, color=colormap(i / n_expected), label=f"Chan {ch_num}")
@@ -349,7 +351,7 @@ class Channels:
         self,
         limit: int | None = 20,
         channels: list[int] | None = None,
-        colormap: matplotlib.colors.Colormap = plt.cm.viridis,
+        colormap: mplcolors.Colormap = plt.cm.viridis,
         axis: plt.Axes | None = None,
     ) -> None:
         """Plot the noise power autocorrelation for the channels in this Channels object.
@@ -360,7 +362,7 @@ class Channels:
             Plot at most this many filters if not None, by default 20
         channels : list[int] | None, optional
             Plot only channels with numbers in this list if not None, by default None
-        colormap : matplotlib.colors.Colormap, optional
+        colormap : mplcolors.Colormap, optional
             The color scale to use, by default plt.cm.viridis
         axis : plt.Axes | None, optional
             A `plt.Axes` to plot on, or if None a new one, by default None
@@ -441,50 +443,9 @@ class Channels:
         return id(self) == id(other)
 
     @classmethod
-    def from_ljh_path_pairs(cls, pulse_noise_pairs: Iterable[tuple[str, str]], description: str) -> "Channels":
-        """
-        Create a :class:`Channels` instance from pairs of LJH files.
-
-        Args:
-            pulse_noise_pairs (List[Tuple[str, str]]):
-                A list of `(pulse_path, noise_path)` tuples, where each entry contains
-                the file path to a pulse LJH file and its corresponding noise LJH file.
-            description (str):
-                A human-readable description for the resulting Channels object.
-
-        Returns:
-            Channels:
-                A Channels object with one :class:`Channel` per `(pulse_path, noise_path)` pair.
-
-        Raises:
-            AssertionError:
-                If two input files correspond to the same channel number.
-
-        Notes:
-            Each channel is created via :meth:`Channel.from_ljh`.
-            The channel number is taken from the LJH file header and used as the key
-            in the returned Channels mapping.
-
-        Examples:
-            >>> pairs = [
-            ...     ("datadir/run0000_ch0000.ljh", "datadir/run0001_ch0000.ljh"),
-            ...     ("datadir/run0000_ch0001.ljh", "datadir/run0001_ch0001.ljh"),
-            ... ]
-            >>> channels = Channels.from_ljh_path_pairs(pairs, description="Test run")
-            >>> list(channels.keys())
-            [0, 1]
-        """
-        channels: dict[int, Channel] = {}
-        for pulse_path, noise_path in pulse_noise_pairs:
-            channel = Channel.from_ljh(pulse_path, noise_path)
-            assert channel.header.ch_num not in channels.keys()
-            channels[channel.header.ch_num] = channel
-        return cls(channels, description)
-
-    @classmethod
     def from_off_paths(cls, off_paths: Iterable[str | Path], description: str) -> "Channels":
         """Create an instance from a sequence of OFF-file paths"""
-        channels = {}
+        channels: dict[int, Channel] = {}
         for path in off_paths:
             ch = Channel.from_off(mass2.core.OffFile(str(path)))
             if ch.header.ch_num in channels:
@@ -493,36 +454,64 @@ class Channels:
         return cls(channels, description)
 
     @classmethod
+    def from_ljh_paths(cls, ljh_paths: Iterable[str | Path], description: str) -> "Channels":
+        """Create an instance from a sequence of LJH-file paths."""
+        channels: dict[int, Channel] = {}
+        for path in ljh_paths:
+            ch = Channel.from_ljh(path)
+            if ch.header.ch_num in channels:
+                raise ValueError(f"more than one LJH file has channel number {ch.header.ch_num} (latest: {path})")
+            channels[ch.header.ch_num] = ch
+        return cls(channels, description)
+
+    @classmethod
     def from_ljh_folder(
         cls,
         pulse_folder: str | Path,
-        noise_folder: str | Path | None = None,
         limit: int | None = None,
         exclude_ch_nums: list[int] | None = None,
         include_ch_nums: list[int] | None = None,
     ) -> "Channels":
-        """Create an instance from a directory of LJH files."""
-        assert os.path.isdir(pulse_folder), f"{pulse_folder=} {noise_folder=}"
+        """Create a `Channels` instance from a directory of pulse LJH files.
+        (Noise is added later, optionally, using method `add_noise_analysis`)
+
+        Discovers pulse LJH files in `pulse_folder` (optionally filtered by channel number or
+        truncated to at most `limit`).
+
+        Parameters
+        ----------
+        pulse_folder : str | Path
+            Path to an existing directory containing pulse LJH files.
+        limit : int | None, optional
+            Maximum number of pulse/noise pairs to include, or `None` for no limit, by default None
+        exclude_ch_nums : list[int] | None, optional
+            Channel numbers to exclude when discovering files; defaults to an empty list when
+            `None`, by default None
+        include_ch_nums : list[int] | None, optional
+            If provided, restrict discovery to these channel numbers, by default None
+
+        Returns
+        -------
+        Channels
+            Constructed `Channels` collection built from the matched file pairs.
+
+        Raises
+        ------
+        AssertionError
+            If `pulse_folder` does not exist as a directory.
+        """
+        assert os.path.isdir(pulse_folder), f"{pulse_folder=}"
         pulse_folder = str(pulse_folder)
         if exclude_ch_nums is None:
             exclude_ch_nums = []
-        if noise_folder is None:
-            paths = ljhutil.find_ljh_files(pulse_folder, exclude_ch_nums=exclude_ch_nums, include_ch_nums=include_ch_nums)
-            if limit is not None:
-                paths = paths[:limit]
-            pairs = [(path, "") for path in paths]
-        else:
-            assert os.path.isdir(noise_folder), f"{pulse_folder=} {noise_folder=}"
-            noise_folder = str(noise_folder)
-            pairs = ljhutil.match_files_by_channel(
-                pulse_folder, noise_folder, limit=limit, exclude_ch_nums=exclude_ch_nums, include_ch_nums=include_ch_nums
-            )
-        description = f"from_ljh_folder {pulse_folder=} {noise_folder=}"
+
+        paths = ljhutil.find_ljh_files(pulse_folder, exclude_ch_nums=exclude_ch_nums, include_ch_nums=include_ch_nums)
+        if limit is not None:
+            paths = paths[:limit]
+        description = f"from_ljh_folder {pulse_folder=}"
         print(f"{description}")
-        print(f"   from_ljh_folder has {len(pairs)} pairs")
-        data = cls.from_ljh_path_pairs(pairs, description)
-        print(f"   and the Channels obj has {len(data.channels)} pairs")
-        return data
+        print(f"   from_ljh_folder has {len(paths)} LJH paths")
+        return cls.from_ljh_paths(paths, description)
 
     def get_an_ljh_path(self) -> Path:
         """Return the path to a representative one of the LJH files used to create this Channels object."""
@@ -536,6 +525,83 @@ class Channels:
         output_dir = ljh_path.parent.parent / f"{run_num}mass2_output"
         output_dir.mkdir(parents=True, exist_ok=True)
         return output_dir / filename
+
+    def add_noise_analysis(  # ruff: ignore[too-many-locals]
+        self,
+        noise_folder: str | Path | None = None,
+        cache_path: str | Path | None = None,
+        pulse_length: int | None = None,
+        project_offset: bool = True,
+        max_order: int = 256,
+        noise_raw_prefix: str = "",
+        noise_raw_suffix: str = "ljh",
+    ) -> "Channels":
+        """Return a copy of `self` with a `NoiseModel` attached to each channel.
+
+        Looks up cached `ARNoiseWhitener` models in `noise_analysis.parquet` first using
+        lightweight column reads and Polars metadata filtering so cached channels need no
+        raw noise file on disk. Any cache misses are collected first, fitted from
+        `noise_folder`, and appended to the Parquet cache in a single batch write.
+
+        Parameters
+        ----------
+        noise_folder : str | Path | None, optional
+            Directory containing channel-paired noise LJH files used to fit cache misses.
+            Not required if all channels already hit the cache, by default None
+        cache_path : str | Path | None, optional
+            Path to `noise_analysis.parquet`; defaults to `<noise_folder>/noise_analysis.parquet`
+            when `noise_folder` is given, by default None
+        pulse_length : int | None, optional
+            Target pulse length `p` for models; defaults to each channel's `n_samples` when
+            `None`, by default None
+        project_offset : bool, optional
+            Whether `ARNoiseWhitener` projects out constant DC offsets, by default True
+        max_order : int, optional
+            Maximum Burg AR model order when fitting uncached channels, by default 256
+
+        Returns
+        -------
+        Channels
+            New `Channels` instance with updated `NoiseModel` on each channel.
+        """
+        pulse_length = self.ch0.n_samples
+        resolved_cache = (
+            Path(cache_path)
+            if cache_path is not None
+            else (Path(noise_folder) / "noise_analysis.parquet" if noise_folder is not None else None)
+        )
+
+        # Lightweight scan + Polars metadata expansion to find matching cached row indices
+        models_by_ch: dict[int, NoiseModel | None] = {}
+        if resolved_cache is not None and resolved_cache.exists():
+            models_by_ch = load_cached_noise_analysis(
+                resolved_cache, self.channels.keys(), pulse_length, project_offset=project_offset
+            )
+
+        # Identify all cache misses before fitting any
+        missing_ch_nums = [ch_num for ch_num in self.channels if ch_num not in models_by_ch]
+
+        # Fit all misses and append once to Parquet
+        if missing_ch_nums:
+            assert noise_folder is not None
+            assert pulse_length is not None
+            new_models = compute_and_cache_noise_analysis(
+                resolved_cache,
+                noise_folder,
+                missing_ch_nums,
+                pulse_length=pulse_length,
+                max_order=max_order,
+                noise_raw_prefix=noise_raw_prefix,
+                noise_raw_suffix=noise_raw_suffix,
+            )
+            models_by_ch.update(new_models)
+
+        # Return a new Channels instance with each Channel's noise model updated
+        new_channels = {
+            ch_num: dataclasses.replace(ch, noise=models_by_ch[ch_num])  # or ch.with_noise_model(...)
+            for ch_num, ch in self.channels.items()
+        }
+        return dataclasses.replace(self, channels=new_channels)
 
     def get_experiment_state_df(self, experiment_state_path: str | Path | None = None) -> pl.DataFrame:
         """Return a DataFrame containing experiment state information.
@@ -599,7 +665,7 @@ class Channels:
 
     def with_external_trigger_by_path(
         self,
-        path: str | None,
+        path: str | Path | None,
         output_control: ExtTriggerControl = ExtTriggerControl(),
     ) -> "Channels":
         """Return a copy of this Channels object with external trigger information added, loaded
@@ -985,10 +1051,11 @@ class Channels:
             if pulseframer is None and reloadable:
                 df = df_with_raw_location
             df_history = [df] * len(ch.steps)
-            noise = None
             if ch.header.noise_data_source is not None and os.path.exists(ch.header.noise_data_source):
                 noise = mass2.NoiseChannel.from_ljh(ch.header.noise_data_source)
-            return dataclasses.replace(ch, df=df, df_history=df_history, pulseframer=pulseframer, noise=noise)
+                noise_model = noise.model_noise(pulse_length=ch.n_samples)
+                ch = dataclasses.replace(ch, noise=noise_model)
+            return dataclasses.replace(ch, df=df, df_history=df_history, pulseframer=pulseframer)
 
         with ZipFile(path, "r") as zf:
             pickle_file = "data_all.pkl"

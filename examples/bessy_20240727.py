@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.23.11"
+__generated_with = "0.25.2"
 app = marimo.App(width="medium", app_title="MASS v2 intro")
 
 
@@ -48,8 +48,8 @@ def _(mo):
 def _(mass2, pulsedata):
     _p = pulsedata.pulse_noise_ljh_pairs["bessy_20240727"]
     data = mass2.Channels.from_ljh_folder(
-        pulse_folder=_p.pulse_folder, noise_folder=_p.noise_folder
-    )
+        pulse_folder=_p.pulse_folder
+    ).add_noise_analysis(noise_folder=_p.noise_folder)
     print(data)
     return (data,)
 
@@ -196,8 +196,16 @@ def _(data3, dropdown_ch, mass2, pl, plt):
 
 
 @app.cell
-def _(data3, dropdown_ch, mass2):
-    data3.channels[dropdown_ch.value].noise.spectrum().plot()
+def _(data3, dropdown_ch, mass2, plt):
+    def plot_noise(ch: mass2.Channel):
+        plt.clf()
+        freq, psd = ch.noise.welch_psd
+        plt.loglog(freq[1:], psd[1:], label="Computed PSD")
+        freq, psd = ch.noise.model_psd(len(freq))
+        plt.loglog(freq[1:], psd[1:], label="AR model PSD")
+        plt.legend()
+        plt.xlabel("Frequency (Hz)")
+    plot_noise(data3.channels[dropdown_ch.value])
     mass2.show()
     return
 
@@ -206,11 +214,9 @@ def _(data3, dropdown_ch, mass2):
 def _(data3, dropdown_ch, mass2, plt):
     _ch = data3.channels[dropdown_ch.value]
     plt.figure()
-    ax = plt.subplot(121)
+    ax = plt.subplot(111)
     _ch.plot_pulses(length=10, axis=ax)
-    plt.subplot(122, sharey=ax)
-    plt.plot(_ch.noise.pulseframer.load_raw_chunk(0, 10)["pulse"])
-    plt.suptitle("first 10 pulse traces and first 10 noise traces")
+    plt.title("first 10 pulse traces")
     mass2.show()
     return
 
@@ -235,12 +241,14 @@ def _(data3, dropdown_ch, dropdown_step, mass2, mo):
 
 
 @app.cell
-def _(data3, dropdown_ch):
+def _(data3, dropdown_ch, mass2, pulsedata):
     # use this filter to calculate baseline resolution
     _ch = data3.channels[dropdown_ch.value]
-    _df = _ch.noise.df
+    _npath = pulsedata.pulse_noise_ljh_pairs["bessy_20240727"].noise_folder / f"20240727_run0000_chan{dropdown_ch.value}.ljh"
+    _nch = mass2.Channel.from_ljh(_npath)
+    _df = _nch.df
     for step in _ch.steps:
-        _df = step.calc_from_df(_df, _ch.noise.pulseframer)
+        _df = step.calc_from_df(_df, _nch.pulseframer)
     df_baseline = _df
     df_baseline
     return (df_baseline,)
