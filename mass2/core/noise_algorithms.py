@@ -238,6 +238,30 @@ class NoiseModel(ABC):
         pinv_WM = np.linalg.pinv(WM, rcond=effective_rcond)
         return self._apply_W_transpose(pinv_WM.T).T
 
+    def predict_parameter_cov(self, X: np.ndarray) -> np.ndarray:
+        """Predict the calibrated GLS parameter error covariance matrix for design matrix `X`.
+
+        Parameters
+        ----------
+        X : np.ndarray
+            Linear design matrix of shape `(pulse_length, n_params)`.
+
+        Returns
+        -------
+        np.ndarray
+            Predicted parameter covariance matrix `(W_X^T W_X)^-1` of shape `(n_params, n_params)`.
+
+        Raises
+        ------
+        ValueError
+            If `X` is not 2D with first dimension equal to `self.pulse_length`.
+        """
+        X_arr = np.asarray(X, dtype=np.float64)
+        if X_arr.ndim != 2 or X_arr.shape[0] != self.pulse_length:
+            raise ValueError(f"Design matrix X must have shape ({self.pulse_length}, n_params).")
+        WX = self.whiten(X_arr)
+        return np.linalg.inv(WX.T @ WX)
+
     @abstractmethod
     def with_pulse_length(
         self,
@@ -1128,30 +1152,6 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         cov_beta = np.linalg.inv(WX.T @ WX)
         beta_hat = cov_beta @ (WX.T @ z)
         return beta_hat, cov_beta
-
-    def predict_parameter_cov(self, X: np.ndarray) -> np.ndarray:
-        """Predict the calibrated GLS parameter error covariance matrix for design matrix `X`.
-
-        Parameters
-        ----------
-        X : np.ndarray
-            Linear design matrix of shape `(pulse_length, n_params)`.
-
-        Returns
-        -------
-        np.ndarray
-            Predicted parameter covariance matrix `(W_X^T W_X)^-1` of shape `(n_params, n_params)`.
-
-        Raises
-        ------
-        ValueError
-            If `X` is not 2D with first dimension equal to `self.pulse_length`.
-        """
-        X_arr = np.asarray(X, dtype=np.float64)
-        if X_arr.ndim != 2 or X_arr.shape[0] != self.pulse_length:
-            raise ValueError(f"Design matrix X must have shape ({self.pulse_length}, n_params).")
-        WX = self.whiten(X_arr)
-        return np.linalg.inv(WX.T @ WX)
 
     def _apply_W_transpose(self, V: np.ndarray) -> np.ndarray:
         """Apply the transpose of the calibrated whitening operator `W^T = L^-T P_perp / sqrt(alpha)`
