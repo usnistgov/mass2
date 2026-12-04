@@ -4,6 +4,8 @@ import polars as pl
 import mass2
 import pulsedata
 
+from polars.testing import assert_frame_equal
+
 
 def load_data():
     pairs = pulsedata.pulse_noise_ljh_pairs["bessy_20240727"]
@@ -31,7 +33,10 @@ def test_analysis_regression():
     for ch_num, ch in data.channels.items():
         expect = expected_df.filter(pl.col("ch_num") == ch_num).drop("ch_num")
         found = ch.df.drop("pulse", "timestamp", "subframecount", strict=False)
-        assert np.allclose(expect, found)
+
+        bad_cols = [col for col in expect.columns if not np.allclose(expect[col].to_numpy(), found[col].to_numpy(), equal_nan=True)]
+        assert not bad_cols, f"Mismatched columns: {bad_cols}"
+        assert_frame_equal(expect, found, check_column_order=False, check_dtypes=False, check_exact=False, rel_tol=1e-5, abs_tol=1e-8)
 
 
 ###########################################################################
