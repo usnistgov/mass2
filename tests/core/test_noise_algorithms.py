@@ -23,7 +23,7 @@ from numpy.typing import NDArray
 import pytest
 from scipy import linalg, signal
 
-from mass2.core.noise_algorithms import ARNoiseWhitener
+from mass2.core.noise_algorithms import ARNoiseWhitener, EmpiricalToeplitzNoiseModel
 
 
 # ----------------------------------------------------------------------
@@ -676,3 +676,140 @@ def test_ar_whitener_flattens_and_matches_psd(ar1_series):
     assert model_psd.shape == freqs.shape
     assert np.all(np.isfinite(model_psd))
     assert np.all(model_psd > 0)
+
+
+# ----------------------------------------------------------------------
+# 7. GLS variance calibration & constant-offset shift invariance
+# ----------------------------------------------------------------------
+
+
+def _make_pulse_and_derivative(nsamp: int = 500, peak: float = 1000.0) -> tuple[np.ndarray, np.ndarray]:
+    """Build the 500-sample padded rise/fall pulse template and its derivative."""
+    t = np.arange(nsamp, dtype=np.float64)
+    half = nsamp // 2
+    pulse = np.exp(-t[:half] / 200.0) - np.exp(-t[:half] / 20.0)
+    pulse /= np.max(pulse)
+    pulse *= peak
+    pulse = np.hstack((np.zeros(nsamp - len(pulse), dtype=np.float64), pulse))
+
+    deriv = np.gradient(pulse)
+    return pulse, deriv
+
+
+def _true_autocovariance(n_lags: int) -> np.ndarray:
+    """Two-exponential autocovariance with correlation times << seq_len so de-meaning bias is negligible."""
+    lags = np.arange(n_lags, dtype=np.float64)
+    acorr_true = 10.0 * np.exp(-lags / 15.0) + 5.0 * np.exp(-lags / 50.0)
+    acorr_true[0] *= 1.5
+    return acorr_true
+
+
+def _generate_correlated_noise(
+    rng: np.random.Generator,
+    n_seq: int,
+    seq_len: int,
+    dc_offset_std: float = 0.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Generate correlated noise sequences (shape (n_seq, seq_len)) and true autocovariance."""
+    acorr_true = _true_autocovariance(seq_len)
+
+    R_seq = linalg.toeplitz(acorr_true)
+    L_seq = linalg.cholesky(R_seq, lower=True)
+    white = rng.standard_normal((seq_len, n_seq))
+    seqs = (L_seq @ white).T
+
+    if dc_offset_std > 0.0:
+        seqs += rng.normal(0.0, dc_offset_std, size=(n_seq, 1))
+
+    return seqs, acorr_true
+
+
+@pytest.fixture(scope="module")
+def fitted_ar_whitener() -> ARNoiseWhitener:
+    """Fit one ARNoiseWhitener once per module and reuse across GLS calibration tests."""
+    rng = np.random.default_rng(42)
+    dt = 4e-6
+    nsamp = 500
+    seq_len = 4 * nsamp  # matches NoiseChannel continuous welding (8p)
+    train_seqs, _ = _generate_correlated_noise(rng, n_seq=120, seq_len=seq_len)
+    return ARNoiseWhitener(
+        train_seqs,
+        pulse_length=nsamp,
+        max_order=128,
+        sample_rate=1.0 / dt,
+        project_offset=True,
+        calibrate=True,
+        n_folds=3,
+    )
+
+
+@pytest.mark.parametrize("n_params", [1, 2])
+def test_gls_parameter_covariance_matches_empirical_draws(fitted_ar_whitener: ARNoiseWhitener, n_params: int) -> None:
+    """Verify predict_parameter_cov(X) matches empirical GLS beta_hat variance for 1- and 2-param models."""
+    rng = np.random.default_rng(100 + n_params)
+    nsamp = fitted_ar_whitener.pulse_length
+    n_eval = 3000
+
+    pulse, deriv = _make_pulse_and_derivative(nsamp=nsamp, peak=1000.0)
+    X = pulse[:, None] if n_params == 1 else np.column_stack([pulse, deriv])
+
+    cov_pred = fitted_ar_whitener.predict_parameter_cov(X)
+    F = fitted_ar_whitener.optimal_fitter(X)  # shape (n_params, nsamp)
+
+    eval_seqs, _ = _generate_correlated_noise(rng, n_eval, nsamp, dc_offset_std=50.0)
+    true_beta = np.full(n_params, 1.25, dtype=np.float64)
+    Y = (X @ true_beta)[:, None] + eval_seqs.T + rng.normal(0.0, 25.0, size=(1, n_eval))
+
+    betas = (F @ Y).T  # vectorized GLS across all n_eval draws
+    cov_emp = np.atleast_2d(np.cov(betas, rowvar=False, ddof=1))
+
+    np.testing.assert_allclose(np.diag(cov_emp), np.diag(cov_pred), rtol=0.15)
+
+
+@pytest.mark.parametrize("n_params", [1, 2])
+def test_gls_parameter_covariance_matches_exact_toeplitz_ground_truth(fitted_ar_whitener: ARNoiseWhitener, n_params: int) -> None:
+    """Compare ARNoiseWhitener.predict_parameter_cov(X) against exact analytical Toeplitz ground truth."""
+    nsamp = fitted_ar_whitener.pulse_length
+    pulse, deriv = _make_pulse_and_derivative(nsamp=nsamp, peak=1000.0)
+    X = pulse[:, None] if n_params == 1 else np.column_stack([pulse, deriv])
+
+    exact_model = EmpiricalToeplitzNoiseModel(
+        _true_autocovariance(nsamp),
+        pulse_length=nsamp,
+        sample_rate=fitted_ar_whitener.sample_rate,
+        project_offset=True,
+    )
+
+    cov_ar = fitted_ar_whitener.predict_parameter_cov(X)
+    cov_exact = exact_model.predict_parameter_cov(X)
+
+    np.testing.assert_allclose(np.diag(cov_ar), np.diag(cov_exact), rtol=0.10)
+
+
+def test_gls_whitened_residual_norm_calibration_with_offset_projection(
+    fitted_ar_whitener: ARNoiseWhitener,
+) -> None:
+    """Check out-of-sample whitened noise variance is ~1 per non-DC degree of freedom with project_offset=True."""
+    rng = np.random.default_rng(123)
+    nsamp = fitted_ar_whitener.pulse_length
+    test_noise, _ = _generate_correlated_noise(rng, n_seq=1000, seq_len=nsamp, dc_offset_std=100.0)
+
+    Z = fitted_ar_whitener.whiten(test_noise.T)
+    mean_sq_per_dof = np.sum(Z * Z, axis=0) / (nsamp - 1)
+    assert float(np.mean(mean_sq_per_dof)) == pytest.approx(1.0, rel=0.10)
+
+
+def test_constant_covariance_shift_does_not_change_gls_cov_with_project_offset() -> None:
+    """Confirm shifting autocovariance by a constant leaves predict_parameter_cov(X) invariant when project_offset=True."""
+    dt = 4e-6
+    nsamp = 500
+    gamma_base = _true_autocovariance(nsamp)
+    gamma_shifted = gamma_base + 4.0
+
+    pulse, deriv = _make_pulse_and_derivative(nsamp=nsamp, peak=1000.0)
+    X = np.column_stack([pulse, deriv])
+
+    m_base = EmpiricalToeplitzNoiseModel(gamma_base, pulse_length=nsamp, sample_rate=1.0 / dt, project_offset=True)
+    m_shift = EmpiricalToeplitzNoiseModel(gamma_shifted, pulse_length=nsamp, sample_rate=1.0 / dt, project_offset=True)
+
+    np.testing.assert_allclose(m_shift.predict_parameter_cov(X), m_base.predict_parameter_cov(X), rtol=1e-9, atol=1e-12)
