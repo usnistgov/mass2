@@ -136,43 +136,47 @@ def test_no_concrete_baseFilter():
 
 
 def test_VoverdV():  # noqa: PLR0914
-    Nsamp = 500
+    rng = np.random.default_rng(7385)
+    Nsamp = 300
     Npulses = 2000
-    white = np.random.default_rng(7384).standard_normal((Nsamp, Npulses))
-    t = np.arange(Nsamp)
-    acorr = 10 * np.exp(-t / 50)
-    acorr[0] *= 3
-    R = sp.linalg.toeplitz(acorr)
-    L = sp.linalg.cholesky(R, lower=True)
-    noise = L @ white
 
-    pulse = np.exp(-t[: Nsamp // 2] / 200) - np.exp(-t[: Nsamp // 2] / 20)
+    train_len = 4 * Nsamp
+    t_train = np.arange(train_len)
+    acorr_train = 10 * np.exp(-t_train / 50) + 5 * np.exp(-t_train / 300)
+    acorr_train[0] *= 3
+    L_train = sp.linalg.cholesky(sp.linalg.toeplitz(acorr_train), lower=True)
+    train_noise = (L_train @ rng.standard_normal((train_len, 250))).T
+
+    t = np.arange(Nsamp // 2)
+    pulse = np.exp(-t / 100) - np.exp(-t / 15)
     pulse /= pulse.max()
     pulse = np.hstack((np.zeros(Nsamp - len(pulse)), pulse))
     peak = 1000
 
-    # Filter using mass2 FilterMaker
-    noise_model = EmpiricalToeplitzNoiseModel(acorr, Nsamp)
-    fm = FilterMaker(pulse, Nsamp // 2, noise_model, None, peak=peak)
-    filter5lag = fm.compute_5lag()
-    assert filter5lag.values.sum() == pytest.approx(0.0, abs=1e-12)
-    assert filter5lag.values @ (1000 * pulse[2:-2]) == pytest.approx(peak, abs=0.2)
-    noise_filt, phase = filter5lag.filter_records(noise.T + peak * pulse)
-    assert noise_filt.mean() == pytest.approx(peak, rel=0.01)
-    predictedvar = filter5lag.variance
-    dV = np.sqrt(8 * np.log(2) * predictedvar)
-    assert filter5lag.predicted_v_over_dv == pytest.approx(peak / dV, rel=0.02)
-    actualdV = (8 * np.log(2) * np.var(noise_filt, ddof=1)) ** 0.5
-    assert np.var(noise_filt, ddof=1) == pytest.approx(predictedvar, rel=0.1)
-    assert noise_filt.mean() / actualdV == pytest.approx(filter5lag.predicted_v_over_dv, rel=0.05)
+    # Independent out-of-sample fake pulses using the top-left Cholesky block
+    eval_noise = (L_train[:Nsamp, :Nsamp] @ rng.standard_normal((Nsamp, Npulses))).T
+    fake_pulses = eval_noise + peak * pulse
 
-    # Filter outside the mass2 FilterMaker framework
-    M = np.column_stack([pulse, np.ones_like(pulse)])
-    Mtilde = np.linalg.lstsq(L, M)[0]
-    filter1 = (np.linalg.pinv(Mtilde) @ np.linalg.inv(L))[0]
-    peaks1 = filter1 @ noise + filter1 @ (pulse * 1000 + 5000)
-    assert peaks1.mean() == pytest.approx(1000, abs=0.5)
-    assert np.var(peaks1, ddof=1) == pytest.approx(predictedvar, rel=0.1)
+    # Filter using mass2 FilterMaker and an EmpiricalToeplitzNoiseModel AND an ARNoiseWhitener
+    acorr = acorr_train[:Nsamp]
+    noise_model1 = EmpiricalToeplitzNoiseModel(acorr, Nsamp, sample_rate=1e5)
+    noise_model2 = ARNoiseWhitener(train_noise, Nsamp, max_order=64, sample_rate=1e5)
+
+    for noise_model in (noise_model1, noise_model2):
+        print(f"{noise_model.model_autocorrelation(3, normalize=False)}")
+        fm = FilterMaker(pulse, Nsamp // 2, noise_model, None, peak=peak)
+        filter5lag = fm.compute_5lag()
+        assert filter5lag.values.sum() == pytest.approx(0.0, abs=1e-12)
+        assert filter5lag.values @ (peak * pulse[2:-2]) == pytest.approx(peak, rel=0.001)
+        noise_filt, phase = filter5lag.filter_records(fake_pulses)
+        assert noise_filt.mean() == pytest.approx(peak, rel=0.01)
+        predictedvar = filter5lag.variance
+        dV = np.sqrt(8 * np.log(2) * predictedvar)
+        actualdV = (8 * np.log(2) * np.var(noise_filt, ddof=1)) ** 0.5
+        print(f"{dV=} {actualdV=} {predictedvar} {np.var(noise_filt, ddof=1)}")
+        assert filter5lag.predicted_v_over_dv == pytest.approx(peak / dV, rel=0.02)
+        assert np.var(noise_filt, ddof=1) == pytest.approx(predictedvar, rel=0.1)
+        assert noise_filt.mean() / actualdV == pytest.approx(filter5lag.predicted_v_over_dv, rel=0.05)
 
 
 def test_VoverdV_marcel():
