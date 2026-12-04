@@ -564,6 +564,7 @@ class Channels:
         Channels
             New `Channels` instance with updated `NoiseModel` on each channel.
         """
+        pulse_length = self.ch0.n_samples
         resolved_cache = (
             Path(cache_path)
             if cache_path is not None
@@ -573,7 +574,6 @@ class Channels:
         # Lightweight scan + Polars metadata expansion to find matching cached row indices
         models_by_ch: dict[int, NoiseModel | None] = {}
         if resolved_cache is not None and resolved_cache.exists():
-            pulse_length = self.ch0.n_samples
             models_by_ch = load_cached_noise_analysis(
                 resolved_cache, self.channels.keys(), pulse_length, project_offset=project_offset
             )
