@@ -1594,7 +1594,7 @@ class Channel:
             })
             framer = PulseDataFromNumpy(ndata.T)
             nch = mass2.NoiseChannel(noise_df, noise_header, frametime_s, pulseframer=framer)
-            noise_model = nch.model_noise()
+            noise_model = nch.model_noise(pulse_length=nsamples)
 
         source = os.path.basename(pulse_fname)
         header = ChannelHeader(

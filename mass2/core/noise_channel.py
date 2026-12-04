@@ -39,6 +39,88 @@ class NoiseChannel:
     channum: int = -1
     transform_raw: Callable | None = None
 
+    @staticmethod
+    def _filter_excursions(traces_2d: NDArray, excursion_nsigma: float) -> tuple[NDArray, NDArray]:
+        """Filter out 2D traces whose (max - min) excursion exceeds the outlier-resistant threshold."""
+        excursion = np.amax(traces_2d, axis=1) - np.amin(traces_2d, axis=1)
+        max_excursion = mass2.misc.outlier_resistant_nsigma_above_mid(excursion, nsigma=excursion_nsigma)
+        rows = np.flatnonzero(excursion <= max_excursion)
+        clean = traces_2d[rows]
+        if clean.shape[0] == 0:
+            raise ValueError("All noise records exceeded the excursion threshold.")
+        return clean, rows
+
+    def _welded_records_2d(
+        self,
+        pulse_length: int,
+        trace_col_name: str,
+        n_limit: int,
+        excursion_nsigma: float,
+        continuous_length_multiple: int = 8,
+    ) -> NDArray:
+        """Weld continuous raw noise into records of length `continuous_length_multiple * pulse_length`
+        and filter out large excursions."""
+        assert self.pulseframer is not None
+        raw = self.pulseframer.load_raw_chunk(0, n_limit)[trace_col_name].to_numpy()
+        if self.transform_raw is not None:
+            raw = np.asarray(self.transform_raw(raw))
+
+        stream = raw.ravel()
+        target_len = int(continuous_length_multiple) * int(pulse_length)
+        n_welded = stream.size // target_len
+        if n_welded == 0:
+            raise ValueError(
+                f"Not enough continuous noise samples ({stream.size}) to form even one welded record "
+                f"of length {target_len} ({continuous_length_multiple} * {pulse_length})."
+            )
+
+        welded = stream[: n_welded * target_len].reshape(n_welded, target_len)
+        clean, _ = self._filter_excursions(welded, excursion_nsigma)
+        return clean
+
+    def model_noise(
+        self,
+        pulse_length: int,
+        trace_col_name: str = "pulse",
+        n_limit: int = 10000,
+        excursion_nsigma: float = 5,
+        max_order: int = 256,
+        continuous_length_multiple: int = 8,
+    ) -> ARNoiseWhitener:
+        """Compute and return the noise result from the noise traces."""
+        if self.is_continuous:
+            records = self._welded_records_2d(
+                pulse_length=pulse_length,
+                trace_col_name=trace_col_name,
+                n_limit=n_limit,
+                excursion_nsigma=excursion_nsigma,
+                continuous_length_multiple=continuous_length_multiple,
+            )
+        else:
+            records, _ = self._records_2d_and_rows(trace_col_name, n_limit, excursion_nsigma)
+            if pulse_length > records.shape[1]:
+                raise ValueError(
+                    f"Requested pulse_length={pulse_length} exceeds discontinuous noise record length "
+                    f"({records.shape[1]}). Continuous noise data is required to weld longer records."
+                )
+
+        rate = 1.0 / self.frametime_s
+        label = f"Chan {self.channum}"
+        metadata: dict[str, Any] = {
+            "channum": self.channum,
+            "filepath": str(self.path),
+            "is_continuous": bool(self.is_continuous),
+        }
+        max_order = min(max_order, pulse_length - 1)
+        return ARNoiseWhitener(
+            sequences=records,
+            pulse_length=pulse_length,
+            max_order=max_order,
+            sample_rate=rate,
+            label=label,
+            metadata=metadata,
+        )
+
     # @functools.cache
     def calc_max_excursion(
         self, trace_col_name: str = "pulse", n_limit: int = 10000, excursion_nsigma: float = 5
@@ -110,30 +192,6 @@ class NoiseChannel:
         assert noise_traces_clean2.shape[0] > 0
         return noise_traces_clean2, rows
 
-    def model_noise(
-        self,
-        trace_col_name: str = "pulse",
-        n_limit: int = 10000,
-        excursion_nsigma: float = 5,
-        max_order: int = 256,
-        pulse_length: int | None = None,
-    ) -> ARNoiseWhitener:
-        """Compute and return the noise result from the noise traces."""
-        records, rows = self._records_2d_and_rows(trace_col_name, n_limit, excursion_nsigma)
-        if pulse_length is None:
-            pulse_length = records.shape[1]
-        assert pulse_length is not None
-        rate = 1.0 / self.frametime_s
-        label = f"Chan {self.channum}"
-        metadata: dict[str, Any] = {
-            "channum": self.channum,
-            "filepath": str(self.path),
-        }
-        max_order = min(max_order, pulse_length - 1)
-        return ARNoiseWhitener(
-            sequences=records, pulse_length=pulse_length, max_order=max_order, sample_rate=rate, label=label, metadata=metadata
-        )
-
     def __hash__(self) -> int:
         """A hash function based on the object's id."""
         # needed to make functools.cache work
@@ -169,13 +227,13 @@ class NoiseChannel:
         return state
 
 
-def _analyze_one_channel_noise(noise_file: Path, max_order: int) -> ARNoiseWhitener:
+def _analyze_one_channel_noise(noise_file: Path, pulse_length: int, max_order: int) -> ARNoiseWhitener:
     noise_chan = NoiseChannel.from_ljh(noise_file)
-    return noise_chan.model_noise(max_order=max_order)
+    return noise_chan.model_noise(pulse_length=pulse_length, max_order=max_order)
 
 
 def _run_noise_pool(
-    tasks: Sequence[tuple[int, Path, int]],
+    tasks: Sequence[tuple[int, Path, int, int]],
     max_workers: int,
     progress: Progress,
     task_id: Any,
@@ -189,9 +247,9 @@ def _run_noise_pool(
 
     # Avoid overhead of spawning processes if there's no parallel work to do
     if max_workers == 1 or len(tasks) == 1:
-        for ch_num, noise_file, max_order in tasks:
+        for ch_num, noise_file, pulse_length, max_order in tasks:
             try:
-                results[ch_num] = _analyze_one_channel_noise(noise_file, max_order)
+                results[ch_num] = _analyze_one_channel_noise(noise_file, pulse_length, max_order)
             except Exception as exc:
                 progress.console.print(f"[red]Failed chan {ch_num} ({noise_file.name}, order={max_order}):[/red] {exc}")
             finally:
@@ -202,16 +260,17 @@ def _run_noise_pool(
     ctx = mp.get_context(mp_start_method) if mp_start_method is not None else None
     with ProcessPoolExecutor(max_workers=max_workers, mp_context=ctx) as executor:
         future_to_task = {
-            executor.submit(_analyze_one_channel_noise, noise_file, max_order): (
+            executor.submit(_analyze_one_channel_noise, noise_file, pulse_length, max_order): (
                 ch_num,
                 noise_file,
+                pulse_length,
                 max_order,
             )
-            for ch_num, noise_file, max_order in tasks
+            for ch_num, noise_file, pulse_length, max_order in tasks
         }
 
         for future in as_completed(future_to_task):
-            ch_num, noise_file, max_order = future_to_task[future]
+            ch_num, noise_file, pulse_length, max_order = future_to_task[future]
             try:
                 results[ch_num] = future.result()
             except BrokenProcessPool:
@@ -227,7 +286,7 @@ def _run_noise_pool(
 
 
 def _parallel_compute_noise_analysis(
-    tasks: Sequence[tuple[int, Path, int]], *, max_workers_cap: int = 16
+    tasks: Sequence[tuple[int, Path, int, int]], *, max_workers_cap: int = 16
 ) -> dict[int, ARNoiseWhitener]:
     total_jobs = len(tasks)
     if total_jobs == 0:
@@ -262,6 +321,7 @@ def compute_and_cache_noise_analysis(
     resolved_cache: Path | None,
     noise_folder: str | Path,
     missing_ch_nums: Collection[int],
+    pulse_length: int,
     max_order: int = 256,
     noise_raw_prefix: str = "",
     noise_raw_suffix: str = "ljh",
@@ -278,6 +338,8 @@ def compute_and_cache_noise_analysis(
         ``{noise_raw_prefix}*_chan{ch_num}.{noise_raw_suffix}``.
     missing_ch_nums : Collection[int]
         Channel numbers that need noise models computed.
+    pulse_length : int
+        The anticipated pulse record length to target for analysis
     max_order : int, optional
         Maximum autoregressive order passed to `NoiseChannel.model_noise`. Default is 256.
     noise_raw_prefix : str, optional
@@ -297,7 +359,7 @@ def compute_and_cache_noise_analysis(
     assert noise_folder.is_dir(), f"Need valid noise_folder for cache misses {missing_ch_nums}: {noise_folder=}"
 
     models_by_ch: dict[int, NoiseModel | None] = {}
-    tasks: list[tuple[int, Path, int]] = []
+    tasks: list[tuple[int, Path, int, int]] = []
     failed_ch_nums: list[int] = []
     for ch_num in missing_ch_nums:
         filename = f"{noise_raw_prefix}*_chan{ch_num}.{noise_raw_suffix}"
@@ -309,12 +371,12 @@ def compute_and_cache_noise_analysis(
         if len(globpath) > 1:
             print(f"Ambiguous      chan {ch_num:4d}. {len(globpath)} files found as {noise_folder}/{filename}")
         noise_file = globpath[-1]
-        tasks.append((ch_num, noise_file, max_order))
+        tasks.append((ch_num, noise_file, pulse_length, max_order))
 
     computed = _parallel_compute_noise_analysis(tasks)
     new_models: list[ARNoiseWhitener] = []
 
-    for ch_num, _, _ in tasks:
+    for ch_num, _, _, _ in tasks:
         model = computed.get(ch_num)
         if model is not None:
             models_by_ch[ch_num] = model

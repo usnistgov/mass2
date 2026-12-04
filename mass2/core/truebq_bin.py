@@ -141,7 +141,7 @@ class TriggerResult:
             max_noise_triggers=1000,
         )
         try:
-            noise_model: NoiseModel = noise.model_noise()
+            noise_model: NoiseModel = noise.model_noise(pulse_length=npre + npost)
         except ValueError:
             acorr = np.zeros(npre + npost, dtype=float)
             acorr[0] = 1.0
@@ -183,7 +183,7 @@ class TriggerResult:
             max_noise_triggers=1000,
         )
         try:
-            noise_model: NoiseModel = noise.model_noise()
+            noise_model: NoiseModel = noise.model_noise(pulse_length=npre + npost)
         except ValueError:
             acorr = np.zeros(npre + npost, dtype=float)
             acorr[0] = 1.0

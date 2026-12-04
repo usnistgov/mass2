@@ -87,7 +87,7 @@ pfile = pn_pair.pulse_folder / "20240727_run0002_chan4220.ljh"
 nfile = pn_pair.noise_folder / "20240727_run0000_chan4220.ljh"  # the noise file is optional
 ch = mass2.Channel.from_ljh(pfile)
 nch = mass2.NoiseChannel.from_ljh(nfile)
-noise_model = nch.model_noise()
+noise_model = nch.model_noise(ch.n_samples)
 ch = ch.with_noise(noise_model)
 ```
 

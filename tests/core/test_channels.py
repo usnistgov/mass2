@@ -29,7 +29,7 @@ def test_transform_raw_applies_to_noise():
     for transform in (None, lambda raw: 2.0 * np.asarray(raw, dtype=float)):
         ch = mass2.Channel.from_ljh(pulse_path, max_pulses=2000, transform_raw=transform)
         nch = mass2.NoiseChannel.from_ljh(noise_path, transform_raw=transform)
-        noise_model = nch.model_noise(n_limit=2000)
+        noise_model = nch.model_noise(pulse_length=ch.n_samples, n_limit=2000)
         ch = dataclasses.replace(ch, noise=noise_model)
         ch = ch.summarize_pulses().with_good_expr_pretrig_rms_and_postpeak_deriv().filter5lag(f_3db=10e3)
         v_over_dv.append(ch.last_v_over_dv)
@@ -52,7 +52,7 @@ def dummy_channel(npulses=100, seed=4, signal=np.zeros(50, dtype=np.int16), ch_n
     frametime_s = 1e-5
     df_noise = dummy_dataframe(len(noise_traces))
     noise_ch = mass2.NoiseChannel(df_noise, header_df, frametime_s, pulseframer=PulseDataFromNumpy(noise_traces))
-    noise_model = noise_ch.model_noise(max_order=n - 5)
+    noise_model = noise_ch.model_noise(pulse_length=n, max_order=n - 5)
     header = mass2.ChannelHeader(
         "dummy for test",
         data_source=None,
@@ -220,7 +220,7 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
     frametime_s = 1e-5
     df_noise = dummy_dataframe(npulses)
     noise_ch = mass2.NoiseChannel(df_noise, header_df, frametime_s, PulseDataFromNumpy(noise_traces))
-    noise_model2 = noise_ch.model_noise()
+    noise_model2 = noise_ch.model_noise(pulse_length=n)
     header = mass2.ChannelHeader(
         "dummy for test",
         data_source=None,

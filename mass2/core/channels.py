@@ -584,10 +584,12 @@ class Channels:
         # Fit all misses and append once to Parquet
         if missing_ch_nums:
             assert noise_folder is not None
+            assert pulse_length is not None
             new_models = compute_and_cache_noise_analysis(
                 resolved_cache,
                 noise_folder,
                 missing_ch_nums,
+                pulse_length=pulse_length,
                 max_order=max_order,
                 noise_raw_prefix=noise_raw_prefix,
                 noise_raw_suffix=noise_raw_suffix,
@@ -1051,7 +1053,7 @@ class Channels:
             df_history = [df] * len(ch.steps)
             if ch.header.noise_data_source is not None and os.path.exists(ch.header.noise_data_source):
                 noise = mass2.NoiseChannel.from_ljh(ch.header.noise_data_source)
-                noise_model = noise.model_noise()
+                noise_model = noise.model_noise(pulse_length=ch.n_samples)
                 ch = dataclasses.replace(ch, noise=noise_model)
             return dataclasses.replace(ch, df=df, df_history=df_history, pulseframer=pulseframer)
 
