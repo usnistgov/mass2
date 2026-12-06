@@ -372,8 +372,22 @@ class NoiseModel(ABC):
         return cov[0, 0] if is_1d else cov
 
     @abstractmethod
-    def _apply_W_transpose(self, V: np.ndarray) -> np.ndarray:
-        """Apply the transpose of the whitening operator `W^T` to column vectors of shape `(pulse_length, n_cols)`."""
+    def mult_by_noise_inv_covariance(self, y: ArrayLike) -> np.ndarray:
+        """Apply the effective inverse noise covariance operator `Q = W^T W`.
+
+        When `self.project_offset=False`, `Q = R^-1`. When `project_offset=True`,
+        `Q = R^-1 - (R^-1 1)(R^-1 1)^T / (1^T R^-1 1)`.
+
+        Parameters
+        ----------
+        y : ArrayLike
+            Input record(s) of shape `(pulse_length,)` or `(pulse_length, n_vectors)`.
+
+        Returns
+        -------
+        np.ndarray
+            Transformed array `Q @ y` with the exact same shape as `y`.
+        """
 
     def optimal_fitter(self, M: np.ndarray, rcond: float | None = None) -> np.ndarray:
         """Compute the matrix-free optimal linear fitter `F = pinv(W M) @ W`.
@@ -421,10 +435,11 @@ class NoiseModel(ABC):
             raise ValueError(
                 f"Model M has shape {M_arr.shape}, want 1D ({self.pulse_length},) or 2D ({self.pulse_length}, n_components)."
             )
-        WM = self.whiten(M_2d)
-        effective_rcond = 100.0 * max(WM.shape) * float(np.finfo(np.float64).eps) if rcond is None else rcond
-        pinv_WM = np.linalg.pinv(WM, rcond=effective_rcond)
-        return self._apply_W_transpose(pinv_WM.T).T
+
+        QM = self.mult_by_noise_inv_covariance(M_2d)
+        G = M_2d.T @ QM
+        effective_rcond = 100.0 * max(G.shape) * float(np.finfo(np.float64).eps) if rcond is None else rcond
+        return np.linalg.pinv(G, rcond=effective_rcond) @ QM.T
 
     def predict_parameter_cov(self, X: np.ndarray) -> np.ndarray:
         """Predict the calibrated GLS parameter error covariance matrix for design matrix `X`.
@@ -447,8 +462,8 @@ class NoiseModel(ABC):
         X_arr = np.asarray(X, dtype=np.float64)
         if X_arr.ndim != 2 or X_arr.shape[0] != self.pulse_length:
             raise ValueError(f"Design matrix X must have shape ({self.pulse_length}, n_params).")
-        WX = self.whiten(X_arr)
-        return np.linalg.inv(WX.T @ WX)
+        QX = self.mult_by_noise_inv_covariance(X_arr)
+        return np.linalg.inv(X_arr.T @ QX)
 
     @abstractmethod
     def with_pulse_length(
@@ -556,16 +571,26 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
         self.metadata: dict[str, Any] = dict(metadata) if metadata is not None else {}
 
         self._gamma_p: NDArray[np.float64] = gamma_in[:p].copy()
-        self._R: NDArray[np.float64] = linalg.toeplitz(self._gamma_p)
-        self._L_inv: NDArray[np.float64] = self._build_lower_inv_cholesky(self._R, jitter=float(jitter))
+        self._gamma_work, f = self._solve_levinson_with_jitter(self._gamma_p, jitter=float(jitter))
 
+        # Precompute Gohberg-Semencul FFT factors: R^-1 = (T1 T1^T - T2 T2^T) / f[0]
+        self._gs_f0: float = float(f[0])
+        self._gs_nfft: int = sp.fft.next_fast_len(2 * p - 1, real=True)
+        g = np.empty(p, dtype=np.float64)
+        g[0] = 0.0
+        g[1:] = f[:0:-1]
+        self._gs_Ff: NDArray[np.complex128] = np.fft.rfft(f, n=self._gs_nfft)
+        self._gs_Fg: NDArray[np.complex128] = np.fft.rfft(g, n=self._gs_nfft)
+
+        # Precompute rank-1 offset projection vector u1 = R^-1 @ 1 for Q = W^T W
         if self.project_offset:
-            ones = np.ones(p, dtype=np.float64)
-            w = self._L_inv @ ones
-            norm_w = float(np.linalg.norm(w))
-            self.w_hat: NDArray[np.float64] | None = w / norm_w if norm_w > 0.0 else None
+            self._u1: NDArray[np.float64] | None = self._apply_R_inv(np.ones((p, 1), dtype=np.float64))[:, 0]
+            self._u1_sum: float = float(np.sum(self._u1))
         else:
-            self.w_hat = None
+            self._u1 = None
+            self._u1_sum = 0.0
+
+        self.w_hat: NDArray[np.float64] | None = None  # lazily computed only if whiten() is called
 
         if welch_psd_data is not None:
             f_w = np.asarray(welch_psd_data[0], dtype=np.float64)
@@ -575,28 +600,102 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
             self._welch_psd = self._default_psd_from_gamma(self._gamma_p, fs=fs, n_freq_bins=1025)
 
     @staticmethod
-    def _build_lower_inv_cholesky(R: NDArray[np.float64], jitter: float) -> NDArray[np.float64]:
-        """Compute lower-triangular `L^-1` such that `L^-1 R L^-T ≈ I`."""
-        p = R.shape[0]
-        scale = max(float(R[0, 0]), 1.0)
+    def _solve_levinson_with_jitter(gamma: NDArray[np.float64], jitter: float) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Solve R @ f = e_1 via Levinson-Durbin, adding minimal diagonal jitter if needed."""
+        scale = max(float(gamma[0]), 1.0)
         eps_floor = max(jitter, 1e-15) * scale
-        work = R.copy()
+        work = gamma.copy()
+        for _ in range(10):
+            f, is_pd = levinson_durbin(work, check_pd=True)
+            if is_pd and f[0] > 0.0:
+                return work, np.asarray(f, dtype=np.float64)
+            work = gamma.copy()
+            work[0] += eps_floor
+            eps_floor *= 10.0
+        raise linalg.LinAlgError("Empirical autocovariance Toeplitz matrix is not positive definite.")
 
-        for _ in range(8):
-            try:
-                L = linalg.cholesky(work, lower=True)
-                # Solve L @ L_inv = I  =>  L_inv = L^-1
-                L_inv = linalg.solve_triangular(L, np.eye(p, dtype=np.float64), lower=True)
-                return np.asarray(L_inv, dtype=np.float64)
-            except linalg.LinAlgError:
-                work = R + np.eye(p, dtype=np.float64) * eps_floor
-                eps_floor *= 10.0
+    def _apply_R_inv(self, Y_cols: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Apply R^-1 to column vectors of shape (p, n_cols) via Gohberg-Semencul in O(p log p) time."""
+        p = self._pulse_length
+        nfft = self._gs_nfft
 
-        # Fallback: symmetric eigendecomposition R = V diag(eig) V^T -> R^(-1/2)
-        eigvals, eigvecs = linalg.eigh(R)
-        floor = max(1e-12 * float(np.max(eigvals)), 1e-15)
-        inv_sqrt = 1.0 / np.sqrt(np.maximum(eigvals, floor))
-        return np.asarray((eigvecs * inv_sqrt[None, :]) @ eigvecs.T, dtype=np.float64)
+        Fy = np.fft.rfft(Y_cols, n=nfft, axis=0)
+        w1 = np.fft.irfft(np.conj(self._gs_Ff)[:, None] * Fy, n=nfft, axis=0)[:p, :]
+        t1 = np.fft.irfft(self._gs_Ff[:, None] * np.fft.rfft(w1, n=nfft, axis=0), n=nfft, axis=0)[:p, :]
+
+        w2 = np.fft.irfft(np.conj(self._gs_Fg)[:, None] * Fy, n=nfft, axis=0)[:p, :]
+        t2 = np.fft.irfft(self._gs_Fg[:, None] * np.fft.rfft(w2, n=nfft, axis=0), n=nfft, axis=0)[:p, :]
+
+        return (t1 - t2) / self._gs_f0
+
+    def mult_by_noise_inv_covariance(self, y: ArrayLike) -> NDArray[np.float64]:
+        """Apply `Q = W^T W` in O(p log p) time and O(p) memory."""
+        arr = np.asarray(y, dtype=np.float64)
+        p = self._pulse_length
+        is_1d = arr.ndim == 1
+        if is_1d:
+            if arr.shape[0] != p:
+                raise ValueError(f"Expected vector of length p={p}, got shape {arr.shape}.")
+            Y_cols = arr[:, None]
+        elif arr.ndim == 2:
+            if arr.shape[0] != p:
+                raise ValueError(f"Expected 2D array of column vectors with shape (p={p}, n_vectors), got {arr.shape}.")
+            Y_cols = arr
+        else:
+            raise ValueError(f"Expected 1D or 2D array with first dimension p={p}, got shape {arr.shape}.")
+
+        out = self._apply_R_inv(Y_cols)
+        if self.project_offset and self._u1 is not None and self._u1_sum > 0.0:
+            out -= np.outer(self._u1, (self._u1 @ Y_cols) / self._u1_sum)
+        return out[:, 0] if is_1d else out
+
+    def _apply_L_inv_levinson(self, Y_cols: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Apply exact lower-triangular L^-1 in O(p) memory via on-the-fly Levinson-Durbin."""
+        p, n_cols = Y_cols.shape
+        gamma = self._gamma_work
+        Z = np.empty((p, n_cols), dtype=np.float64)
+
+        e = float(gamma[0])
+        Z[0, :] = Y_cols[0, :] / np.sqrt(e)
+        a = np.empty(0, dtype=np.float64)
+
+        for m in range(1, p):
+            kap = -(gamma[m] + (float(a @ gamma[m - 1 : 0 : -1]) if m > 1 else 0.0)) / e
+            a_new = np.empty(m, dtype=np.float64)
+            if m > 1:
+                a_new[: m - 1] = a + kap * a[::-1]
+            a_new[m - 1] = kap
+            e *= 1.0 - kap * kap
+            a = a_new
+            Z[m, :] = (Y_cols[m, :] + a[::-1] @ Y_cols[:m, :]) / np.sqrt(e)
+
+        return Z
+
+    def whiten(self, y: ArrayLike) -> NDArray[np.float64]:
+        arr = np.asarray(y, dtype=np.float64)
+        p = self._pulse_length
+        is_1d = arr.ndim == 1
+        if is_1d:
+            if arr.shape[0] != p:
+                raise ValueError(f"Expected vector of length p={p}, got shape {arr.shape}.")
+            Y_cols = arr[:, None]
+        elif arr.ndim == 2:
+            if arr.shape[0] != p:
+                raise ValueError(f"Expected 2D array of column vectors with shape (p={p}, n_vectors), got {arr.shape}.")
+            Y_cols = arr
+        else:
+            raise ValueError(f"Expected 1D or 2D array with first dimension p={p}, got shape {arr.shape}.")
+
+        Z = self._apply_L_inv_levinson(Y_cols)
+        if self.project_offset:
+            if self.w_hat is None:
+                w = self._apply_L_inv_levinson(np.ones((p, 1), dtype=np.float64))[:, 0]
+                norm_w = float(np.linalg.norm(w))
+                self.w_hat = w / norm_w if norm_w > 0.0 else None
+            if self.w_hat is not None:
+                Z -= np.outer(self.w_hat, self.w_hat @ Z)
+
+        return Z[:, 0] if is_1d else Z
 
     @staticmethod
     def _default_psd_from_gamma(
@@ -656,45 +755,6 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
         if n_freq_bins < 2:
             raise ValueError("`n_freq_bins` must be at least 2.")
         return self._default_psd_from_gamma(self._gamma_p, fs=self._sample_rate, n_freq_bins=n_freq_bins)
-
-    def model_covariance(self, n_lags: int | None = None) -> NDArray[np.float64]:
-        if n_lags is None or int(n_lags) == self._pulse_length:
-            return self._R.copy()
-        return super().model_covariance(n_lags)
-
-    def whiten(self, y: ArrayLike) -> NDArray[np.float64]:
-        arr = np.asarray(y, dtype=np.float64)
-        p = self._pulse_length
-        is_1d = arr.ndim == 1
-
-        if is_1d:
-            if arr.shape[0] != p:
-                raise ValueError(f"Expected vector of length p={p}, got shape {arr.shape}.")
-            Y_cols = arr[:, None]
-        elif arr.ndim == 2:
-            if arr.shape[0] != p:
-                raise ValueError(f"Expected 2D array of column vectors with shape (p={p}, n_vectors), got {arr.shape}.")
-            Y_cols = arr
-        else:
-            raise ValueError(f"Expected 1D or 2D array with first dimension p={p}, got shape {arr.shape}.")
-
-        Z = self._L_inv @ Y_cols
-        if self.project_offset and self.w_hat is not None:
-            Z -= np.outer(self.w_hat, self.w_hat @ Z)
-
-        return Z[:, 0] if is_1d else Z
-
-    def _apply_W_transpose(self, V: NDArray[np.float64]) -> NDArray[np.float64]:
-        """Apply `W^T = P_perp L^-T` to column vectors `V` of shape `(pulse_length, n_cols)`."""
-        V_arr = np.asarray(V, dtype=np.float64)
-        p = self._pulse_length
-        if V_arr.ndim != 2 or V_arr.shape[0] != p:
-            raise ValueError(f"Expected 2D array of shape ({p}, n_cols), got {V_arr.shape}.")
-
-        out = self._L_inv.T @ V_arr
-        if self.project_offset and self.w_hat is not None:
-            out -= np.outer(self.w_hat, self.w_hat @ out)
-        return out
 
     def with_pulse_length(
         self,
@@ -964,6 +1024,15 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         if n_freq_bins > 2:
             psd[1:-1] *= 2.0
         return freqs, psd
+
+    def mult_by_noise_inv_covariance(self, y: ArrayLike) -> np.ndarray:
+        """Apply `Q = W^T W` in `O(p * q)` time per vector."""
+        arr = np.asarray(y, dtype=np.float64)
+        is_1d = arr.ndim == 1
+        Y_cols = arr[:, None] if is_1d else arr
+        Z = self.whiten(Y_cols)
+        out = self._apply_W_transpose(Z)
+        return out[:, 0] if is_1d else out
 
     # ------------------------------------------------------------------
     # Internal estimation & order selection
