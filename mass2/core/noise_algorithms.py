@@ -465,6 +465,45 @@ class NoiseModel(ABC):
         QX = self.mult_by_noise_inv_covariance(X_arr)
         return np.linalg.inv(X_arr.T @ QX)
 
+    def fit_linear_model(self, y: np.ndarray, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Estimate linear model parameters and calibrated covariance via Generalized Least Squares.
+
+        Solves `min_beta (y - X beta)^T Q (y - X beta)` where `Q = W^T W` is the effective
+        inverse noise covariance operator (incorporating constant-offset projection when
+        `self.project_offset=True`).
+
+        Parameters
+        ----------
+        y : np.ndarray
+            Observed record of shape `(pulse_length,)`.
+        X : np.ndarray
+            Linear design matrix of shape `(pulse_length, n_params)` whose columns are model
+            templates (e.g., pulse shapes or sinusoids).
+
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            - `beta_hat`: Optimal GLS parameter estimates of shape `(n_params,)`.
+            - `cov_beta`: Predicted calibrated parameter covariance `(W_X^T W_X)^-1` of shape
+              `(n_params, n_params)`.
+
+        Raises
+        ------
+        ValueError
+            If `X` is not 2D with first dimension equal to `self.pulse_length`, or `y` does not
+            have length `self.pulse_length`.
+        """
+        y_arr = np.asarray(y, dtype=np.float64)
+        X_arr = np.asarray(X, dtype=np.float64)
+        if y_arr.ndim != 1 or y_arr.shape[0] != self.pulse_length:
+            raise ValueError(f"Observed record y must have shape ({self.pulse_length},).")
+        if X_arr.ndim != 2 or X_arr.shape[0] != self.pulse_length:
+            raise ValueError(f"Design matrix X must have shape ({self.pulse_length}, n_params).")
+        QX = self.mult_by_noise_inv_covariance(X_arr)
+        cov_beta = np.linalg.inv(X_arr.T @ QX)
+        beta_hat = cov_beta @ (QX.T @ y_arr)
+        return beta_hat, cov_beta
+
     @abstractmethod
     def with_pulse_length(
         self,
@@ -1377,42 +1416,6 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
             Z0 -= np.outer(Z0 @ self.w_hat, self.w_hat)
         Z = Z0 / np.sqrt(self.calibration_alpha)
         return Z[0] if is_1d else Z.T
-
-    def fit_linear_model(self, y: np.ndarray, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Estimate linear model parameters and calibrated covariance via Generalized Least Squares.
-
-        Solves `min_beta ||W (y - X beta)||_2^2` where `W` is the calibrated, offset-invariant
-        AR(q) whitening operator.
-
-        Parameters
-        ----------
-        y : np.ndarray
-            Observed record of shape `(pulse_length,)`.
-        X : np.ndarray
-            Linear design matrix of shape `(pulse_length, n_params)` whose columns are model
-            templates (e.g., pulse shapes or sinusoids).
-
-        Returns
-        -------
-        tuple[np.ndarray, np.ndarray]
-            - `beta_hat`: Optimal GLS parameter estimates of shape `(n_params,)`.
-            - `cov_beta`: Predicted calibrated parameter covariance `(W_X^T W_X)^-1` of shape
-              `(n_params, n_params)`.
-
-        Raises
-        ------
-        ValueError
-            If `X` is not 2D with first dimension equal to `self.pulse_length`, or `y` does not
-            have length `self.pulse_length`.
-        """
-        X_arr = np.asarray(X, dtype=np.float64)
-        if X_arr.ndim != 2 or X_arr.shape[0] != self.pulse_length:
-            raise ValueError(f"Design matrix X must have shape ({self.pulse_length}, n_params).")
-        z = self.whiten(y)
-        WX = self.whiten(X_arr)
-        cov_beta = np.linalg.inv(WX.T @ WX)
-        beta_hat = cov_beta @ (WX.T @ z)
-        return beta_hat, cov_beta
 
     def _apply_W_transpose(self, V: np.ndarray) -> np.ndarray:
         """Apply the transpose of the calibrated whitening operator `W^T = L^-T P_perp / sqrt(alpha)`
