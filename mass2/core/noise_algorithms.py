@@ -219,7 +219,7 @@ def noise_psd_periodogram(
 
 
 class NoiseModel(ABC):
-    """Abstract interface for parametric or empirical noise models and whiteners."""
+    """Abstract interface for parametric or empirical noise models."""
 
     @property
     @abstractmethod
@@ -527,7 +527,7 @@ class NoiseModel(ABC):
         Returns
         -------
         NoiseModel
-            New whitener instance configured for `pulse_length`.
+            New noise_model instance configured for `pulse_length`.
 
         Raises
         ------
@@ -830,7 +830,7 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
 
 
 class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
-    """Data-driven AR(q) noise modeler and matrix-free whitener for pulses of length `p >> q`.
+    """Data-driven AR(q) noise modeler and matrix-free application of whitening for pulses of length `p >> q`.
 
     * De-means `n_sequences` training sequences (each of length `>= p`) and fits a pooled Burg AR model
       in `O(n_sequences * seq_length * log(max_order) + n_sequences * max_order^2 + max_order^3)` time.

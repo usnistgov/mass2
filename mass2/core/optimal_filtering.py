@@ -683,7 +683,7 @@ class FilterMaker:
         ValueError
             Under various conditions where arguments are inconsistent with the data
         """
-        # Make sure we have either a noise PSD or an autocorrelation or a whitener
+        # Make sure we have the prerequisites for Fourier calculation
         if self.sample_time_sec <= 0 and not (fmax is None and f_3db is None):
             raise ValueError("FilterMaker must have a sample_time_sec if it's to be smoothed with fmax or f_3db")
         if cut_pre < 0 or cut_post < 0:

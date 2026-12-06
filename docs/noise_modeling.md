@@ -25,7 +25,7 @@ This reduces the whitening complexity from $O(p^2)$ to **$O(pq)$**, dropping the
 By default, `ARNoiseWhitener` is instantiated with `project_offset=True`. This is a critical feature that mathematically marginalizes out unknown, drifting constant baselines.
 
 ### How it works
-The whitener implicitly applies a prior of **infinite variance at DC**. It precomputes the whitened constant vector $\hat{w} = L^{-1}\mathbf{1}_p / \|L^{-1}\mathbf{1}_p\|$ and projects it out of the whitened data using a rank-1 update:
+The noise_model implicitly applies a prior of **infinite variance at DC**. It precomputes the whitened constant vector $\hat{w} = L^{-1}\mathbf{1}_p / \|L^{-1}\mathbf{1}_p\|$ and projects it out of the whitened data using a rank-1 update:
 
 $$ W y = \frac{1}{\sqrt{\alpha}} \left(I - \hat{w}\hat{w}^T\right) L^{-1} y $$
 

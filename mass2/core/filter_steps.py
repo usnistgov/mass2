@@ -19,7 +19,7 @@ class OptimalFilterStep(RecipeStep):
     """A step to apply an optimal filter to pulse data in a DataFrame."""
 
     filter: Filter
-    whitener: NoiseModel | None
+    noise_model: NoiseModel | None
     filter_maker: "FilterMaker"
     transform_raw: Callable | None = None
 
@@ -47,4 +47,4 @@ class OptimalFilterStep(RecipeStep):
 
     def drop_debug(self) -> "OptimalFilterStep":
         """Return a copy of this step with debugging information (the NoiseModel) removed."""
-        return dataclasses.replace(self, whitener=None)
+        return dataclasses.replace(self, noise_model=None)

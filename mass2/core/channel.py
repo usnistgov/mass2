@@ -1159,7 +1159,7 @@ class Channel:
             good_expr=self.good_expr,
             use_expr=use_expr,
             filter=filter5lag,
-            whitener=self.noise,
+            noise_model=self.noise,
             filter_maker=filter_maker,
             transform_raw=self.transform_raw,
         )
@@ -1236,7 +1236,7 @@ class Channel:
             good_expr=self.good_expr,
             use_expr=use_expr,
             filter=filter1lag,
-            whitener=self.noise,
+            noise_model=self.noise,
             filter_maker=filter_maker,
             transform_raw=self.transform_raw,
         )
@@ -1349,7 +1349,7 @@ class Channel:
             good_expr=self.good_expr,
             use_expr=use_expr,
             filter=filter_ats,
-            whitener=self.noise,
+            noise_model=self.noise,
             filter_maker=filter_maker,
             transform_raw=self.transform_raw,
         )
