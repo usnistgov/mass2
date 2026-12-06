@@ -813,3 +813,45 @@ def test_constant_covariance_shift_does_not_change_gls_cov_with_project_offset()
     m_shift = EmpiricalToeplitzNoiseModel(gamma_shifted, pulse_length=nsamp, sample_rate=1.0 / dt, project_offset=True)
 
     np.testing.assert_allclose(m_shift.predict_parameter_cov(X), m_base.predict_parameter_cov(X), rtol=1e-9, atol=1e-12)
+
+
+@pytest.mark.parametrize("project_offset", [False, True])
+def test_empirical_toeplitz_gohberg_semencul_and_levinson_whiten(project_offset: bool) -> None:
+    """Verify O(p)-memory Gohberg-Semencul Q and Levinson-Durbin whiten match dense R^-1 and Cholesky."""
+    p = 64
+    lags = np.arange(p, dtype=np.float64)
+    gamma = 10.0 * np.exp(-lags / 12.0) + 5.0 * np.exp(-lags / 40.0)
+    gamma[0] *= 1.5
+
+    model = EmpiricalToeplitzNoiseModel(gamma, pulse_length=p, sample_rate=250_000.0, project_offset=project_offset)
+    R = linalg.toeplitz(gamma)
+    L = linalg.cholesky(R, lower=True)
+    L_inv = linalg.solve_triangular(L, np.eye(p), lower=True)
+
+    # 1. Check on-the-fly Levinson-Durbin whiten against explicit Cholesky L^-1 (with optional offset projection)
+    W_model = model.whiten(np.eye(p))
+    if project_offset:
+        w = L_inv @ np.ones(p)
+        w_hat = w / np.linalg.norm(w)
+        W_exact = L_inv - np.outer(w_hat, w_hat @ L_inv)
+    else:
+        W_exact = L_inv
+    np.testing.assert_allclose(W_model, W_exact, rtol=1e-11, atol=1e-12)
+
+    # 2. Check Gohberg-Semencul mult_by_noise_inv_covariance against W^T W and dense R^-1
+    Q_model = model.mult_by_noise_inv_covariance(np.eye(p))
+    np.testing.assert_allclose(Q_model, W_model.T @ W_model, rtol=1e-11, atol=1e-12)
+
+    R_inv = linalg.inv(R)
+    if project_offset:
+        u1 = R_inv @ np.ones(p)
+        Q_exact = R_inv - np.outer(u1, u1) / np.sum(u1)
+    else:
+        Q_exact = R_inv
+    np.testing.assert_allclose(Q_model, Q_exact, rtol=1e-11, atol=1e-12)
+
+    # 3. Check 1D vector path matches 2D column path
+    rng = np.random.default_rng(99)
+    y = rng.standard_normal(p)
+    np.testing.assert_allclose(model.mult_by_noise_inv_covariance(y), Q_exact @ y, rtol=1e-11, atol=1e-12)
+    np.testing.assert_allclose(model.whiten(y), W_exact @ y, rtol=1e-11, atol=1e-12)
