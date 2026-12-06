@@ -498,12 +498,16 @@ class NoiseModel(ABC):
 
 
 class EmpiricalToeplitzNoiseModel(NoiseModel):
-    """Empirical autocovariance noise model using a symmetric Toeplitz covariance matrix.
+    """Matrix-free empirical autocovariance noise model for a symmetric Toeplitz covariance `R`.
 
-    Constructs the `pulse_length x pulse_length` symmetric Toeplitz covariance matrix `R`
-    from a supplied empirical autocovariance sequence `autocov` (`gamma[0 .. K-1]`) and
-    performs Cholesky-based whitening (`W = L^-1`, optionally projecting out the constant
-    offset) while leveraging matrix-free `NoiseModel` routines where available.
+    Stores only `O(p)` state derived from a supplied empirical autocovariance sequence
+    `autocov` (`gamma[0 .. K-1]`) without materializing any `p x p` matrices:
+
+    * Applies the effective inverse covariance `Q = W^T W` in `O(p log p)` time via the
+      Gohberg-Semencul formula (using Levinson-Durbin factors and FFT convolutions), with
+      an optional rank-1 constant-offset projection when `project_offset=True`.
+    * Applies exact lower-triangular whitening `W = P_perp L^-1` in `O(p)` memory via
+      on-the-fly Levinson-Durbin recursion.
     """
 
     def __init__(  # ruff: ignore[too-many-positional-arguments]
