@@ -34,7 +34,7 @@ else:
     from uuid6 import uuid7
 
 
-def calc_discontinuous_autocorrelation(data: ArrayLike, max_excursion: int = 1000) -> NDArray:
+def calc_discontinuous_autocorrelation(data: ArrayLike, max_excursion: float = 1000) -> NDArray:
     """Calculate the autocorrelation of the input data, assuming the rows of the array are NOT
     continuous in time.
 
@@ -42,7 +42,7 @@ def calc_discontinuous_autocorrelation(data: ArrayLike, max_excursion: int = 100
     ----------
     data : ArrayLike
         A 2D array of noise data. Shape is `(ntraces, nsamples)`.
-    max_excursion : int, optional
+    max_excursion : float, optional
         _description_, by default 1000
 
     Returns
@@ -115,7 +115,9 @@ def _unbiased_autocorrelation(lag_sums: NDArray, n_lags: int) -> NDArray:
     return lag_sums[:n_lags] / len(lag_sums)
 
 
-def calc_continuous_autocorrelation(data: ArrayLike, n_lags: int, max_excursion: int = 1000, block_starts: ArrayLike = ()) -> NDArray:
+def calc_continuous_autocorrelation(
+    data: ArrayLike, n_lags: int, max_excursion: float = 1000, block_starts: ArrayLike = ()
+) -> NDArray:
     """Calculate the autocorrelation of the input data, assuming the entire array is continuous.
 
     Parameters
@@ -124,7 +126,7 @@ def calc_continuous_autocorrelation(data: ArrayLike, n_lags: int, max_excursion:
         Data to be autocorrelated. Arrays of 2+ dimensions will be converted to a 1D array via `.ravel()`.
     n_lags : int
         Compute the autocorrelation for lags in the range `[0, n_lags-1]`.
-    max_excursion : int, optional
+    max_excursion : float, optional
         Chunks of data with max absolute excursion from the mean this large will be excluded from the calculation, by default 1000
     block_starts : ArrayLike, optional
         Indices into the raveled `data` where a new continuous block starts; no chunk spans two blocks,
@@ -826,6 +828,115 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
             label=self.label if label is None else str(label),
             model_id=model_id,
             metadata=dict(self.metadata),
+        )
+
+    @classmethod
+    def from_sequences(  # ruff: ignore[too-many-positional-arguments]
+        cls,
+        sequences: ArrayLike,
+        pulse_length: int,
+        is_continuous: bool = False,
+        sample_rate: float = 1.0,
+        project_offset: bool = True,
+        max_excursion: float = np.inf,
+        nperseg: int | None = None,
+        jitter: float = 1e-12,
+        label: str = "",
+        model_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> EmpiricalToeplitzNoiseModel:
+        """Build an `EmpiricalToeplitzNoiseModel` directly from 1D or 2D noise sequences.
+
+        Parameters
+        ----------
+        sequences : ArrayLike
+            Noise traces of shape `(n_sequences, seq_length)` or 1D `(seq_length,)`.
+        pulse_length : int
+            Target pulse record length `p` (`p >= 16`).
+        is_continuous : bool, optional
+            If `True`, treat `sequences` as a continuous time stream and estimate lags
+            via `calc_continuous_autocorrelation`. If `False`, treat rows as separate
+            records and use `calc_discontinuous_autocorrelation`, by default False
+        sample_rate : float, optional
+            Sampling frequency in Hz, by default 1.0
+        project_offset : bool, optional
+            If `True`, project out the whitened constant-offset direction, by default True
+        max_excursion : float, optional
+            Maximum allowed excursion passed to the autocorrelation helper; defaults to
+            `np.inf` so pre-filtered noise records are not dropped by an arbitrary scale,
+            by default np.inf
+        nperseg : int | None, optional
+            Segment length for Welch PSD estimation; defaults to `min(seq_length, pulse_length)`,
+            by default None
+        jitter : float, optional
+            Diagonal regularization scale passed to `__init__`, by default 1e-12
+        label : str, optional
+            Optional human-readable label, by default ""
+        model_id : str | None, optional
+            Optional explicit model ID, by default None
+        metadata : dict[str, Any] | None, optional
+            Optional metadata dictionary, by default None
+        """
+        p = int(pulse_length)
+        if p < 16:
+            raise ValueError("`pulse_length` (p) must be at least 16.")
+
+        arr = np.asarray(sequences, dtype=np.float64)
+        if arr.ndim == 1:
+            seqs_2d = arr[None, :]
+        elif arr.ndim == 2:
+            seqs_2d = arr
+        else:
+            raise ValueError(f"`sequences` must be 1D or 2D, got shape {arr.shape}.")
+
+        _, seq_len = seqs_2d.shape
+        if is_continuous:
+            if seqs_2d.size <= p:
+                raise ValueError(f"Continuous `sequences` must have more than `pulse_length` ({p}) samples, got {seqs_2d.size}.")
+            gamma = calc_continuous_autocorrelation(seqs_2d, n_lags=p, max_excursion=max_excursion)
+            psd_source = seqs_2d.ravel()
+            seg_len = min(psd_source.size, p) if nperseg is None else int(nperseg)
+            freqs_w, psd_w = signal.welch(
+                psd_source,
+                fs=float(sample_rate),
+                window="hann",
+                nperseg=seg_len,
+                noverlap=seg_len // 2,
+                detrend="constant",
+                return_onesided=True,
+                scaling="density",
+            )
+        else:
+            if seq_len < p:
+                raise ValueError(f"Discontinuous `sequences` length ({seq_len}) must be >= `pulse_length` ({p}).")
+            gamma = calc_discontinuous_autocorrelation(seqs_2d, max_excursion=max_excursion)[:p]
+            seg_len = min(seq_len, p) if nperseg is None else int(nperseg)
+            freqs_w, psd_w_all = signal.welch(
+                seqs_2d,
+                fs=float(sample_rate),
+                window="hann",
+                nperseg=seg_len,
+                noverlap=seg_len // 2,
+                detrend="constant",
+                return_onesided=True,
+                scaling="density",
+                axis=1,
+            )
+            psd_w = np.mean(psd_w_all, axis=0)
+
+        meta = dict(metadata) if metadata is not None else {}
+        meta.setdefault("is_continuous", bool(is_continuous))
+
+        return cls(
+            autocov=gamma,
+            pulse_length=p,
+            sample_rate=sample_rate,
+            project_offset=project_offset,
+            welch_psd_data=(freqs_w, psd_w),
+            jitter=jitter,
+            label=label,
+            model_id=model_id,
+            metadata=meta,
         )
 
 

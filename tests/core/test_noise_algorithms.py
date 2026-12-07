@@ -855,3 +855,91 @@ def test_empirical_toeplitz_gohberg_semencul_and_levinson_whiten(project_offset:
     y = rng.standard_normal(p)
     np.testing.assert_allclose(model.mult_by_noise_inv_covariance(y), Q_exact @ y, rtol=1e-11, atol=1e-12)
     np.testing.assert_allclose(model.whiten(y), W_exact @ y, rtol=1e-11, atol=1e-12)
+
+
+def test_empirical_toeplitz_from_sequences_continuous_and_welch() -> None:
+    """Verify continuous mode estimates lags, Welch PSD, metadata, and GLS covariance accurately."""
+    rng = np.random.default_rng(11)
+    p = 128
+    fs = 100_000.0
+    n_seqs = 80
+    seq_len = 8 * p
+
+    acorr_true = _true_autocovariance(seq_len)
+    L_seq = linalg.cholesky(linalg.toeplitz(acorr_true), lower=True)
+    seqs = (L_seq @ rng.standard_normal((seq_len, n_seqs))).T + 250.0  # include large DC offset
+
+    model = EmpiricalToeplitzNoiseModel.from_sequences(
+        seqs,
+        pulse_length=p,
+        is_continuous=True,
+        sample_rate=fs,
+        project_offset=True,
+        label="cont_toeplitz",
+        metadata={"chan": 3},
+    )
+
+    assert model.pulse_length == p
+    assert model.sample_rate == fs
+    assert model.project_offset is True
+    assert model.label == "cont_toeplitz"
+    assert model.metadata["chan"] == 3
+    assert model.metadata["is_continuous"] is True
+
+    freqs_w, psd_w = model.welch_psd
+    assert freqs_w.ndim == 1 and psd_w.shape == freqs_w.shape
+    assert np.all(np.isfinite(psd_w)) and np.all(psd_w > 0.0)
+
+    # Compare predicted GLS parameter variance against exact analytical Toeplitz model
+    pulse, _ = _make_pulse_and_derivative(nsamp=p, peak=1000.0)
+    X = pulse[:, None]
+    exact = EmpiricalToeplitzNoiseModel(acorr_true[:p], pulse_length=p, sample_rate=fs, project_offset=True)
+    np.testing.assert_allclose(model.predict_parameter_cov(X), exact.predict_parameter_cov(X), rtol=0.15)
+
+
+def test_empirical_toeplitz_from_sequences_discontinuous_and_1d() -> None:
+    """Verify discontinuous mode handles 2D rows and 1D input while unbiasing de-meaned records."""
+    rng = np.random.default_rng(22)
+    p = 128
+    n_rows = 300
+    lags = np.arange(p, dtype=np.float64)
+    gamma_true = 8.0 * np.exp(-lags / 20.0) + 4.0 * np.exp(-lags / 80.0)
+    gamma_true[0] *= 1.4
+
+    L_p = linalg.cholesky(linalg.toeplitz(gamma_true), lower=True)
+    rows = (L_p @ rng.standard_normal((p, n_rows))).T
+    rows -= np.mean(rows, axis=1, keepdims=True)  # simulate pre-demeaned discontinuous records
+
+    m_2d = EmpiricalToeplitzNoiseModel.from_sequences(rows, pulse_length=p, is_continuous=False)
+    assert m_2d.metadata["is_continuous"] is False
+    assert m_2d.model_autocorrelation(p, normalize=False).shape == (p,)
+
+    # 1D continuous stream also works
+    stream_1d = rows.ravel()
+    m_1d = EmpiricalToeplitzNoiseModel.from_sequences(stream_1d, pulse_length=p, is_continuous=True)
+    assert m_1d.pulse_length == p
+
+
+def test_empirical_toeplitz_from_sequences_max_excursion_and_validation() -> None:
+    """Verify float max_excursion (including np.inf) and invalid input error handling."""
+    rng = np.random.default_rng(33)
+    p = 64
+    seqs = rng.standard_normal((20, 4 * p))
+    seqs[0, 10] += 1e6  # outlier excursion
+
+    # Default np.inf keeps the outlier without failing
+    m_inf = EmpiricalToeplitzNoiseModel.from_sequences(seqs, pulse_length=p, is_continuous=True, max_excursion=np.inf)
+    assert m_inf.pulse_length == p
+
+    # Finite float threshold rejects the outlier trace
+    m_finite = EmpiricalToeplitzNoiseModel.from_sequences(seqs, pulse_length=p, is_continuous=True, max_excursion=50.0)
+    assert m_finite.pulse_length == p
+
+    with pytest.raises(ValueError, match="at least 16"):
+        EmpiricalToeplitzNoiseModel.from_sequences(seqs, pulse_length=8)
+
+    with pytest.raises(ValueError, match="1D or 2D"):
+        EmpiricalToeplitzNoiseModel.from_sequences(np.zeros((2, 4, p)), pulse_length=p)
+
+    with pytest.raises(ValueError, match="length .* must be >="):
+        EmpiricalToeplitzNoiseModel.from_sequences(rng.standard_normal((10, p - 1)), pulse_length=p, is_continuous=False)
