@@ -532,7 +532,7 @@ class Channels:
         cache_path: str | Path | None = None,
         pulse_length: int | None = None,
         project_offset: bool = True,
-        model_id: str = "ar",
+        model_type: str = "ar",
         max_order: int = 256,
         noise_raw_prefix: str = "",
         noise_raw_suffix: str = "ljh",
@@ -557,7 +557,7 @@ class Channels:
             `None`, by default None
         project_offset : bool, optional
             Whether `NoiseModel` projects out constant DC offsets, by default True
-        model_id : str, optional
+        model_type : str, optional
             What model type to use. Can be {"ar", "toeplitz"}, by default "ar"
         max_order : int, optional
             Maximum Burg AR model order when fitting uncached channels, by default 256
@@ -578,7 +578,7 @@ class Channels:
         models_by_ch: dict[int, NoiseModel | None] = {}
         if resolved_cache is not None and resolved_cache.exists():
             models_by_ch = load_cached_noise_analysis(
-                resolved_cache, self.channels.keys(), pulse_length, project_offset=project_offset, model_id=model_id
+                resolved_cache, self.channels.keys(), pulse_length, project_offset=project_offset, model_type=model_type
             )
 
         # Identify all cache misses before fitting any
@@ -593,7 +593,7 @@ class Channels:
                 noise_folder,
                 missing_ch_nums,
                 pulse_length=pulse_length,
-                model_id=model_id,
+                model_type=model_type,
                 max_order=max_order,
                 noise_raw_prefix=noise_raw_prefix,
                 noise_raw_suffix=noise_raw_suffix,

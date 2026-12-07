@@ -1216,7 +1216,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
     label : str
         Optional human-readable identifier for this noise model.
     model_id : str
-        Unique string identifier (UUID4 by default) for archiving and lookup.
+        Unique string identifier (UUID7 by default) for archiving and lookup.
     created_at : str
         ISO-8601 UTC timestamp recorded when the model was constructed.
     metadata : dict[str, Any]
@@ -1281,7 +1281,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         label : str, optional
             Optional human-readable label stored with the model and shown in plots, by default ""
         model_id : str | None, optional
-            Explicit unique identifier for persistence; auto-generated UUID4 if `None`, by default None
+            Explicit unique identifier for persistence; auto-generated UUID7 if `None`, by default None
         metadata : dict[str, Any] | None, optional
             Optional JSON-serializable metadata dictionary stored alongside the model, by default None
 
@@ -2337,10 +2337,10 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
 
 
 def load_cached_noise_analysis(
-    resolved_cache: str | Path, channel_numbers: Iterable[int], pulse_length: int, project_offset: bool, model_id: str
+    resolved_cache: str | Path, channel_numbers: Iterable[int], pulse_length: int, project_offset: bool, model_type: str
 ) -> dict[int, NoiseModel | None]:
     models_by_ch: dict[int, NoiseModel | None] = {}
-    scan_cols = ["model_id", "pulse_length", "sample_rate", "project_offset", "metadata_json"]
+    scan_cols = ["model_type", "pulse_length", "sample_rate", "project_offset", "metadata_json"]
     meta_table = pq.read_table(resolved_cache, columns=scan_cols)
     if meta_table.num_rows == 0:
         return models_by_ch
@@ -2361,7 +2361,7 @@ def load_cached_noise_analysis(
             (pl.col("channum") == ch_num)
             & (pl.col("pulse_length") == pulse_length)
             & (pl.col("project_offset") == bool(project_offset))
-            & (pl.col("model_id") == model_id)
+            & (pl.col("model_type") == model_type)
             # & (pl.col("sample_rate") == fs)
         )
         if hits.height > 0:
