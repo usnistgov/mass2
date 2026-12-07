@@ -2,7 +2,7 @@
 
 ## Mass Version 2 (2025-present)
 
-**2.1.5** November 23, 2026-
+**2.1.5** December 7, 2026
 * Connect a `mass2.Channel` with a `NoiseModel`, not a `NoiseChannel`. The latter can yield
   a model by calling their `.model_noise()` method.
 * Add analysis of noise as a moderate-order AR(q) process, with digest, Apache persistence,
