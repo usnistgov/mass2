@@ -538,7 +538,7 @@ class Channels:
     ) -> "Channels":
         """Return a copy of `self` with a `NoiseModel` attached to each channel.
 
-        Looks up cached `ARNoiseWhitener` models in `noise_analysis.parquet` first using
+        Looks up cached `NoiseModel` models in `noise_analysis.parquet` first using
         lightweight column reads and Polars metadata filtering so cached channels need no
         raw noise file on disk. Any cache misses are collected first, fitted from
         `noise_folder`, and appended to the Parquet cache in a single batch write.
@@ -555,7 +555,7 @@ class Channels:
             Target pulse length `p` for models; defaults to each channel's `n_samples` when
             `None`, by default None
         project_offset : bool, optional
-            Whether `ARNoiseWhitener` projects out constant DC offsets, by default True
+            Whether `NoiseModel` projects out constant DC offsets, by default True
         max_order : int, optional
             Maximum Burg AR model order when fitting uncached channels, by default 256
 

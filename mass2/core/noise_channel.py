@@ -24,7 +24,7 @@ from rich.progress import (
 
 import mass2
 from .misc import PulseDataFramer
-from .noise_algorithms import NoiseModel, ARNoiseWhitener
+from .noise_algorithms import ARNoiseWhitener, EmpiricalToeplitzNoiseModel, NoiseModel
 
 
 @dataclass(frozen=True)
@@ -86,8 +86,9 @@ class NoiseChannel:
         excursion_nsigma: float = 5,
         max_order: int = 256,
         continuous_length_multiple: int = 8,
-    ) -> ARNoiseWhitener:
-        """Compute and return the noise result from the noise traces."""
+        model_id: str = "ar",
+    ) -> NoiseModel:
+        """Compute and return a `NoiseModel` from the noise traces."""
         if self.is_continuous:
             records = self._welded_records_2d(
                 pulse_length=pulse_length,
@@ -111,15 +112,27 @@ class NoiseChannel:
             "filepath": str(self.path),
             "is_continuous": bool(self.is_continuous),
         }
-        max_order = min(max_order, pulse_length - 1)
-        return ARNoiseWhitener(
-            sequences=records,
-            pulse_length=pulse_length,
-            max_order=max_order,
-            sample_rate=rate,
-            label=label,
-            metadata=metadata,
-        )
+
+        if model_id == "ar":
+            effective_max_order = min(max_order, pulse_length - 1)
+            return ARNoiseWhitener(
+                sequences=records,
+                pulse_length=pulse_length,
+                max_order=effective_max_order,
+                sample_rate=rate,
+                label=label,
+                metadata=metadata,
+            )
+        if model_id in {"toeplitz", "empirical_toeplitz"}:
+            return EmpiricalToeplitzNoiseModel.from_sequences(
+                sequences=records,
+                pulse_length=pulse_length,
+                is_continuous=self.is_continuous,
+                sample_rate=rate,
+                label=label,
+                metadata=metadata,
+            )
+        raise ValueError(f"Unknown noise model_id {model_id!r}; expected 'ar' or 'toeplitz'.")
 
     # @functools.cache
     def calc_max_excursion(
@@ -227,9 +240,9 @@ class NoiseChannel:
         return state
 
 
-def _analyze_one_channel_noise(noise_file: Path, pulse_length: int, max_order: int) -> ARNoiseWhitener:
+def _analyze_one_channel_noise(noise_file: Path, pulse_length: int, max_order: int, model_id: str = "ar") -> NoiseModel:
     noise_chan = NoiseChannel.from_ljh(noise_file)
-    return noise_chan.model_noise(pulse_length=pulse_length, max_order=max_order)
+    return noise_chan.model_noise(pulse_length=pulse_length, max_order=max_order, model_id=model_id)
 
 
 def _run_noise_pool(
@@ -238,9 +251,9 @@ def _run_noise_pool(
     progress: Progress,
     task_id: Any,
     mp_start_method: str | None = "spawn",
-) -> tuple[dict[int, ARNoiseWhitener], bool]:
+) -> tuple[dict[int, NoiseModel], bool]:
     """Execute noise analysis tasks across a process pool and advance progress."""
-    results: dict[int, ARNoiseWhitener] = {}
+    results: dict[int, NoiseModel] = {}
     pool_broken = False
     if len(tasks) == 0:
         return results, pool_broken
@@ -287,7 +300,7 @@ def _run_noise_pool(
 
 def _parallel_compute_noise_analysis(
     tasks: Sequence[tuple[int, Path, int, int]], *, max_workers_cap: int = 16
-) -> dict[int, ARNoiseWhitener]:
+) -> dict[int, NoiseModel]:
     total_jobs = len(tasks)
     if total_jobs == 0:
         return {}
@@ -331,7 +344,7 @@ def compute_and_cache_noise_analysis(
     Parameters
     ----------
     resolved_cache : Path | None
-        Destination cache path where newly fitted `ARNoiseWhitener` models are appended.
+        Destination cache path where newly fitted `NoiseModel` models are appended.
         If `None`, models are returned without writing to disk.
     noise_folder : str | Path
         Directory containing raw noise files matching
@@ -350,7 +363,7 @@ def compute_and_cache_noise_analysis(
     Returns
     -------
     dict[int, NoiseModel | None]
-        Mapping from channel number to the fitted `ARNoiseWhitener` model, or `None` if
+        Mapping from channel number to the fitted `NoiseModel` model, or `None` if
         the channel's noise file was missing or modeling failed.
     """
     print(f"There are {len(missing_ch_nums)} noise files to be fit...")
@@ -374,7 +387,7 @@ def compute_and_cache_noise_analysis(
         tasks.append((ch_num, noise_file, pulse_length, max_order))
 
     computed = _parallel_compute_noise_analysis(tasks)
-    new_models: list[ARNoiseWhitener] = []
+    new_models: list[NoiseModel] = []
 
     for ch_num, _, _, _ in tasks:
         model = computed.get(ch_num)
@@ -389,6 +402,6 @@ def compute_and_cache_noise_analysis(
         print(f"Warning: {len(failed_ch_nums)} channel(s) failed noise modeling: {failed_ch_nums}")
 
     if new_models and resolved_cache is not None:
-        ARNoiseWhitener.save_many(new_models, resolved_cache, append=True)
+        NoiseModel.save_many(new_models, resolved_cache, append=True)
 
     return models_by_ch
