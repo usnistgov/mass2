@@ -220,7 +220,7 @@ def noise_psd_periodogram(
     return dict(psd=Pxx_mean, autocorr_vec=autocorr_vec, frequencies=f)
 
 
-class NoiseModel(ABC):
+class NoiseModel(ABC):  # ruff: ignore[too-many-public-methods]
     """Abstract interface for parametric or empirical noise models."""
 
     @property
@@ -537,6 +537,183 @@ class NoiseModel(ABC):
             If `pulse_length < 16` or `pulse_length <= self.selected_order`.
         """
 
+    @property
+    @abstractmethod
+    def model_type(self) -> str:
+        """Short identifier such as `'ar'` or `'toeplitz'` for serialization and dispatch."""
+
+    @abstractmethod
+    def to_row_dict(self) -> dict[str, Any]:
+        """Serialize this model into a single Arrow-compatible row dictionary."""
+
+    @classmethod
+    def from_row_dict(cls, row: dict[str, Any]) -> NoiseModel:
+        """Reconstruct a concrete `NoiseModel` subclass from a deserialized row dictionary."""
+        mtype = row.get("model_type")
+        if mtype == "ar":
+            return ARNoiseWhitener.from_row_dict(row)
+        if mtype == "toeplitz":
+            return EmpiricalToeplitzNoiseModel.from_row_dict(row)
+        raise ValueError(f"Unknown or missing serialized `model_type`: {mtype!r}")
+
+    @staticmethod
+    def _arrow_schema() -> pa.Schema:
+        """Shared Apache Arrow schema for `ARNoiseWhitener` and `EmpiricalToeplitzNoiseModel` rows."""
+        return pa.schema([
+            ("model_type", pa.string()),
+            ("model_id", pa.string()),
+            ("label", pa.string()),
+            ("created_at", pa.string()),
+            ("metadata_json", pa.string()),
+            ("pulse_length", pa.int64()),
+            ("sample_rate", pa.float64()),
+            ("project_offset", pa.bool_()),
+            # Shared Welch PSD arrays
+            ("digest_freqs_welch", pa.list_(pa.float64())),
+            ("digest_psd_welch", pa.list_(pa.float64())),
+            # EmpiricalToeplitzNoiseModel fields
+            ("autocov", pa.list_(pa.float64())),
+            ("jitter", pa.float64()),
+            # ARNoiseWhitener fields
+            ("selected_order", pa.int64()),
+            ("max_order", pa.int64()),
+            ("n_sequences", pa.int64()),
+            ("sequence_length", pa.int64()),
+            ("calibration_alpha", pa.float64()),
+            ("rms_noise", pa.float64()),
+            ("innovation_std", pa.float64()),
+            ("spectral_dynamic_range_db", pa.float64()),
+            ("noise_floor_kappa", pa.float64()),
+            ("ar_coeffs", pa.list_(pa.float64())),
+            ("innovation_var", pa.float64()),
+            ("reflection_coeffs", pa.list_(pa.float64())),
+            ("innovation_vars_by_order", pa.list_(pa.float64())),
+            ("w_hat", pa.list_(pa.float64())),
+            ("digest_lags", pa.list_(pa.int64())),
+            ("digest_autocov", pa.list_(pa.float64())),
+            ("digest_autocorr", pa.list_(pa.float64())),
+            ("digest_freqs_ar", pa.list_(pa.float64())),
+            ("digest_psd_ar", pa.list_(pa.float64())),
+            ("digest_whitened_acf", pa.list_(pa.float64())),
+            ("digest_whitened_acf_bound", pa.float64()),
+        ])
+
+    @staticmethod
+    def _infer_format(path: Path, fmt: Literal["parquet", "ipc"] | None) -> Literal["parquet", "ipc"]:
+        if fmt is not None:
+            return fmt
+        if path.suffix.lower() in {".arrow", ".ipc", ".feather"}:
+            return "ipc"
+        return "parquet"
+
+    @classmethod
+    def _read_table(cls, path: Path, fmt: Literal["parquet", "ipc"]) -> pa.Table:
+        if fmt == "parquet":
+            return pq.read_table(path)
+        with pa.OSFile(str(path), "rb") as source:
+            with pa.ipc.open_file(source) as reader:
+                return reader.read_all()
+
+    @classmethod
+    def _write_table_atomic(cls, table: pa.Table, path: Path, fmt: Literal["parquet", "ipc"]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:  # ruff: ignore[too-many-statements-in-try-clause]
+            if fmt == "parquet":
+                pq.write_table(table, tmp_path, compression="zstd")
+            else:
+                with pa.OSFile(str(tmp_path), "wb") as sink:
+                    with pa.ipc.new_file(sink, table.schema) as writer:
+                        writer.write_table(table)
+            os.replace(tmp_path, path)
+        except Exception:
+            if tmp_path.exists():
+                tmp_path.unlink()
+            raise
+
+    def save(
+        self,
+        path: str | Path,
+        fmt: Literal["parquet", "ipc"] | None = None,
+        append: bool = True,
+    ) -> None:
+        """Store this model as a row in a Parquet or Arrow IPC file."""
+        type(self).save_many([self], path=path, fmt=fmt, append=append)
+
+    @classmethod
+    def save_many(
+        cls,
+        models: Iterable[NoiseModel],
+        path: str | Path,
+        fmt: Literal["parquet", "ipc"] | None = None,
+        append: bool = False,
+    ) -> None:
+        """Store multiple `NoiseModel` instances as rows in a Parquet or Arrow IPC file."""
+        target = Path(path)
+        resolved_fmt = cls._infer_format(target, fmt)
+        rows = [m.to_row_dict() for m in models]
+        if not rows:
+            return
+
+        new_table = pa.Table.from_pylist(rows, schema=cls._arrow_schema())
+        if append and target.exists():
+            existing = cls._read_table(target, resolved_fmt)
+            combined = pa.concat_tables([existing, new_table])
+        else:
+            combined = new_table
+
+        cls._write_table_atomic(combined, target, resolved_fmt)
+
+    @classmethod
+    def load(
+        cls,
+        path: str | Path,
+        row: int = -1,
+        model_id: str | None = None,
+        label: str | None = None,
+        fmt: Literal["parquet", "ipc"] | None = None,
+    ) -> NoiseModel:
+        """Recover a single `NoiseModel` from a Parquet or Arrow IPC file."""
+        target = Path(path)
+        resolved_fmt = cls._infer_format(target, fmt)
+        table = cls._read_table(target, resolved_fmt)
+
+        if model_id is not None:
+            ids: list[str] = table["model_id"].to_pylist()
+            try:
+                idx = ids.index(model_id)
+            except ValueError as exc:
+                raise KeyError(f"No model found with model_id='{model_id}'.") from exc
+            selected = table.slice(idx, 1).to_pylist()[0]
+        elif label is not None:
+            labels: list[str] = table["label"].to_pylist()
+            matches = [i for i, val in enumerate(labels) if val == label]
+            if not matches:
+                raise KeyError(f"No model found with label='{label}'.")
+            selected = table.slice(matches[-1], 1).to_pylist()[0]
+        else:
+            n = table.num_rows
+            idx = row if row >= 0 else n + row
+            if not (0 <= idx < n):
+                raise IndexError(f"Row index {row} out of range for file with {n} rows.")
+            selected = table.slice(idx, 1).to_pylist()[0]
+
+        return cls.from_row_dict(selected)
+
+    @classmethod
+    def load_all(
+        cls,
+        path: str | Path,
+        fmt: Literal["parquet", "ipc"] | None = None,
+    ) -> list[NoiseModel]:
+        """Recover all stored `NoiseModel` rows from a Parquet or Arrow IPC file."""
+        target = Path(path)
+        resolved_fmt = cls._infer_format(target, fmt)
+        table = cls._read_table(target, resolved_fmt)
+        return [cls.from_row_dict(r) for r in table.to_pylist()]
+
 
 class EmpiricalToeplitzNoiseModel(NoiseModel):
     """Matrix-free empirical autocovariance noise model for a symmetric Toeplitz covariance `R`.
@@ -610,6 +787,7 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
         self._pulse_length = p
         self._sample_rate = fs
         self._project_offset = bool(project_offset)
+        self._jitter = float(jitter)
         self.label = str(label)
         self.model_id = str(model_id) if model_id is not None else str(uuid7())
         self.created_at = datetime.now(UTC).isoformat()
@@ -643,6 +821,10 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
             self._welch_psd: tuple[NDArray[np.float64], NDArray[np.float64]] = (f_w, p_w)
         else:
             self._welch_psd = self._default_psd_from_gamma(self._gamma_p, fs=fs, n_freq_bins=1025)
+
+    @property
+    def model_type(self) -> str:
+        return "toeplitz"
 
     @staticmethod
     def _solve_levinson_with_jitter(gamma: NDArray[np.float64], jitter: float) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -759,6 +941,68 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
         if n_freq_bins > 2:
             psd[1:-1] *= 2.0
         return freqs, psd
+
+    def to_row_dict(self) -> dict[str, Any]:
+        freqs_w, psd_w = self._welch_psd
+        return {
+            "model_type": self.model_type,
+            "model_id": self.model_id,
+            "label": self.label,
+            "created_at": self.created_at,
+            "metadata_json": json.dumps(self.metadata),
+            "pulse_length": self._pulse_length,
+            "sample_rate": self._sample_rate,
+            "project_offset": self._project_offset,
+            "digest_freqs_welch": freqs_w.tolist(),
+            "digest_psd_welch": psd_w.tolist(),
+            "autocov": self._gamma_p.tolist(),
+            "jitter": float(self._jitter),
+            # Unused AR columns left None in the shared schema
+            "selected_order": None,
+            "max_order": None,
+            "n_sequences": None,
+            "sequence_length": None,
+            "calibration_alpha": None,
+            "rms_noise": None,
+            "innovation_std": None,
+            "spectral_dynamic_range_db": None,
+            "noise_floor_kappa": None,
+            "ar_coeffs": None,
+            "innovation_var": None,
+            "reflection_coeffs": None,
+            "innovation_vars_by_order": None,
+            "w_hat": None,
+            "digest_lags": None,
+            "digest_autocov": None,
+            "digest_autocorr": None,
+            "digest_freqs_ar": None,
+            "digest_psd_ar": None,
+            "digest_whitened_acf": None,
+            "digest_whitened_acf_bound": None,
+        }
+
+    @classmethod
+    def from_row_dict(cls, row: dict[str, Any]) -> EmpiricalToeplitzNoiseModel:
+        if row.get("model_type") not in {None, "toeplitz"}:
+            raise ValueError(f"Expected model_type='toeplitz', got {row.get('model_type')!r}.")
+        freqs_w = row.get("digest_freqs_welch")
+        psd_w = row.get("digest_psd_welch")
+        welch_data = (freqs_w, psd_w) if (freqs_w is not None and psd_w is not None) else None
+        jitter_val = 1e-12 if row.get("jitter") is None else float(row["jitter"])
+        obj = cls(
+            autocov=row["autocov"],
+            pulse_length=int(row["pulse_length"]),
+            sample_rate=float(row["sample_rate"]),
+            project_offset=bool(row["project_offset"]),
+            welch_psd_data=welch_data,
+            jitter=jitter_val,
+            label=str(row.get("label") or ""),
+            model_id=str(row["model_id"]) if row.get("model_id") is not None else None,
+            metadata=json.loads(row["metadata_json"]) if row.get("metadata_json") else None,
+        )
+        if row.get("created_at"):
+            obj.created_at = str(row["created_at"])
+        return obj
 
     # ------------------------------------------------------------------
     # NoiseModel interface
@@ -1107,6 +1351,10 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
             whitened_acf=whitened_acf,
             whitened_acf_bound=whitened_acf_bound,
         )
+
+    @property
+    def model_type(self) -> str:
+        return "ar"
 
     # ------------------------------------------------------------------
     # Implement NoiseModel base class
@@ -1836,49 +2084,6 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
     # (e) & (f) Multi-row Parquet & Arrow IPC persistence
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _arrow_schema() -> pa.Schema:
-        """Return the Apache Arrow schema used for Parquet and IPC multi-row serialization.
-
-        Returns
-        -------
-        pa.Schema
-            Arrow schema containing scalar metadata/summary columns and `list<float64>` /
-            `list<int64>` array columns for model parameters and digest curves.
-        """
-        return pa.schema([
-            ("model_id", pa.string()),
-            ("label", pa.string()),
-            ("created_at", pa.string()),
-            ("metadata_json", pa.string()),
-            ("pulse_length", pa.int64()),
-            ("selected_order", pa.int64()),
-            ("max_order", pa.int64()),
-            ("sample_rate", pa.float64()),
-            ("n_sequences", pa.int64()),
-            ("sequence_length", pa.int64()),
-            ("project_offset", pa.bool_()),
-            ("calibration_alpha", pa.float64()),
-            ("rms_noise", pa.float64()),
-            ("innovation_std", pa.float64()),
-            ("spectral_dynamic_range_db", pa.float64()),
-            ("noise_floor_kappa", pa.float64()),
-            ("ar_coeffs", pa.list_(pa.float64())),
-            ("innovation_var", pa.float64()),
-            ("reflection_coeffs", pa.list_(pa.float64())),
-            ("innovation_vars_by_order", pa.list_(pa.float64())),
-            ("w_hat", pa.list_(pa.float64())),
-            ("digest_lags", pa.list_(pa.int64())),
-            ("digest_autocov", pa.list_(pa.float64())),
-            ("digest_autocorr", pa.list_(pa.float64())),
-            ("digest_freqs_ar", pa.list_(pa.float64())),
-            ("digest_psd_ar", pa.list_(pa.float64())),
-            ("digest_freqs_welch", pa.list_(pa.float64())),
-            ("digest_psd_welch", pa.list_(pa.float64())),
-            ("digest_whitened_acf", pa.list_(pa.float64())),
-            ("digest_whitened_acf_bound", pa.float64()),
-        ])
-
     def to_row_dict(self) -> dict[str, Any]:
         """Serialize this whitener and its full digest into a single Arrow-compatible row dict.
 
@@ -1890,6 +2095,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         """
         d = self.digest
         return {
+            "model_type": self.model_type,
             "model_id": self.model_id,
             "label": self.label,
             "created_at": self.created_at,
@@ -1911,6 +2117,8 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
             "reflection_coeffs": self.reflection_coeffs.tolist(),
             "innovation_vars_by_order": self.innovation_vars_by_order.tolist(),
             "w_hat": self.w_hat.tolist() if self.w_hat is not None else [],
+            "autocov": None,
+            "jitter": None,
             "digest_lags": d["lags"].tolist(),
             "digest_autocov": d["autocov"].tolist(),
             "digest_autocorr": d["autocorr"].tolist(),
@@ -1936,6 +2144,8 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         ARNoiseWhitener
             Reconstructed whitener with operator filters and `digest` restored.
         """
+        if row.get("model_type") not in {None, "ar"}:
+            raise ValueError(f"Expected model_type='ar', got {row.get('model_type')!r}.")
         obj = object.__new__(cls)
         obj.model_id = str(row["model_id"])
         obj.label = str(row["label"])
@@ -1982,230 +2192,6 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
             "whitened_acf_bound": float(row["digest_whitened_acf_bound"]),
         }
         return obj
-
-    @staticmethod
-    def _infer_format(path: Path, fmt: Literal["parquet", "ipc"] | None) -> Literal["parquet", "ipc"]:
-        """Resolve the storage format (`"parquet"` or `"ipc"`) from an explicit flag or file suffix.
-
-        Parameters
-        ----------
-        path : Path
-            Target file path.
-        fmt : {"parquet", "ipc"} | None
-            Explicit format override, or `None` to infer from `path.suffix`.
-
-        Returns
-        -------
-        Literal["parquet", "ipc"]
-            Resolved serialization format.
-        """
-        if fmt is not None:
-            return fmt
-        suffix = path.suffix.lower()
-        if suffix in {".arrow", ".ipc", ".feather"}:
-            return "ipc"
-        return "parquet"
-
-    @classmethod
-    def _read_table(cls, path: Path, fmt: Literal["parquet", "ipc"]) -> pa.Table:
-        """Read a `pyarrow.Table` from a Parquet or Arrow IPC file on disk.
-
-        Parameters
-        ----------
-        path : Path
-            Path to the existing archive file.
-        fmt : {"parquet", "ipc"}
-            Storage format of the file.
-
-        Returns
-        -------
-        pa.Table
-            Loaded Arrow table containing one or more serialized model rows.
-        """
-        if fmt == "parquet":
-            return pq.read_table(path)
-        with pa.OSFile(str(path), "rb") as source:
-            with pa.ipc.open_file(source) as reader:
-                return reader.read_all()
-
-    @classmethod
-    def _write_table_atomic(cls, table: pa.Table, path: Path, fmt: Literal["parquet", "ipc"]) -> None:
-        """Atomically write a `pyarrow.Table` to `path` via a temporary file and `os.replace`.
-
-        Parameters
-        ----------
-        table : pa.Table
-            Arrow table to persist.
-        path : Path
-            Destination file path.
-        fmt : {"parquet", "ipc"}
-            Target serialization format (`"parquet"` with zstd compression or `"ipc"`).
-        """
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
-        os.close(fd)
-        tmp_path = Path(tmp_name)
-        try:  # ruff: ignore[too-many-statements-in-try-clause]
-            if fmt == "parquet":
-                pq.write_table(table, tmp_path, compression="zstd")
-            else:
-                with pa.OSFile(str(tmp_path), "wb") as sink:
-                    with pa.ipc.new_file(sink, table.schema) as writer:
-                        writer.write_table(table)
-            os.replace(tmp_path, path)
-        except Exception:
-            if tmp_path.exists():
-                tmp_path.unlink()
-            raise
-
-    def save(
-        self,
-        path: str | Path,
-        fmt: Literal["parquet", "ipc"] | None = None,
-        append: bool = True,
-    ) -> None:
-        """Store this model as a row in a Parquet or Arrow IPC file.
-
-        Parameters
-        ----------
-        path : str | Path
-            Destination file path.
-        fmt : {"parquet", "ipc"} | None, optional
-            Storage format (`"parquet"` or `"ipc"`), or `None` to infer from the file extension
-            (`.arrow`, `.ipc`, `.feather` -> `"ipc"`; otherwise `"parquet"`), by default None
-        append : bool, optional
-            If `True` and `path` already exists, concatenate this row onto existing rows; if
-            `False`, overwrite `path`, by default True
-        """
-        self.save_many([self], path=path, fmt=fmt, append=append)
-
-    @classmethod
-    def save_many(
-        cls,
-        models: Iterable[ARNoiseWhitener],
-        path: str | Path,
-        fmt: Literal["parquet", "ipc"] | None = None,
-        append: bool = False,
-    ) -> None:
-        """Store multiple `ARNoiseWhitener` instances as rows in a single Parquet or Arrow IPC file.
-
-        Parameters
-        ----------
-        models : Iterable[ARNoiseWhitener]
-            Iterable of `ARNoiseWhitener` objects to serialize. If empty, no file is written.
-        path : str | Path
-            Destination file path.
-        fmt : {"parquet", "ipc"} | None, optional
-            Storage format (`"parquet"` or `"ipc"`), or `None` to infer from `path`, by default None
-        append : bool, optional
-            If `True` and `path` already exists, append new rows to existing rows; if `False`,
-            overwrite `path`, by default False
-        """
-        target = Path(path)
-        resolved_fmt = cls._infer_format(target, fmt)
-        rows = [m.to_row_dict() for m in models]
-        if not rows:
-            return
-
-        new_table = pa.Table.from_pylist(rows, schema=cls._arrow_schema())
-        if append and target.exists():
-            existing = cls._read_table(target, resolved_fmt)
-            combined = pa.concat_tables([existing, new_table])
-        else:
-            combined = new_table
-
-        cls._write_table_atomic(combined, target, resolved_fmt)
-
-    @classmethod
-    def load(
-        cls,
-        path: str | Path,
-        row: int = -1,
-        model_id: str | None = None,
-        label: str | None = None,
-        fmt: Literal["parquet", "ipc"] | None = None,
-    ) -> ARNoiseWhitener:
-        """Recover a single `ARNoiseWhitener` from a Parquet or Arrow IPC file.
-
-        Lookup precedence: `model_id` (exact match) -> `label` (most recent match) -> `row` index.
-
-        Parameters
-        ----------
-        path : str | Path
-            Path to the Parquet or Arrow IPC file.
-        row : int, optional
-            Zero-based row index (supports negative indexing) used when neither `model_id` nor
-            `label` is given, by default -1
-        model_id : str | None, optional
-            Exact `model_id` UUID string to select, by default None
-        label : str | None, optional
-            Exact `label` string to select (returns the last matching row if multiple rows share
-            the same label), by default None
-        fmt : {"parquet", "ipc"} | None, optional
-            Storage format override, or `None` to infer from `path`, by default None
-
-        Returns
-        -------
-        ARNoiseWhitener
-            Reconstructed `ARNoiseWhitener` instance.
-
-        Raises
-        ------
-        KeyError
-            If `model_id` or `label` is specified and no matching row exists in the file.
-        IndexError
-            If `row` is out of bounds for the number of rows in the file.
-        """
-        target = Path(path)
-        resolved_fmt = cls._infer_format(target, fmt)
-        table = cls._read_table(target, resolved_fmt)
-
-        if model_id is not None:
-            ids: list[str] = table["model_id"].to_pylist()
-            try:
-                idx = ids.index(model_id)
-            except ValueError as exc:
-                raise KeyError(f"No model found with model_id='{model_id}'.") from exc
-            selected = table.slice(idx, 1).to_pylist()[0]
-        elif label is not None:
-            labels: list[str] = table["label"].to_pylist()
-            matches = [i for i, val in enumerate(labels) if val == label]
-            if not matches:
-                raise KeyError(f"No model found with label='{label}'.")
-            selected = table.slice(matches[-1], 1).to_pylist()[0]
-        else:
-            n = table.num_rows
-            idx = row if row >= 0 else n + row
-            if not (0 <= idx < n):
-                raise IndexError(f"Row index {row} out of range for file with {n} rows.")
-            selected = table.slice(idx, 1).to_pylist()[0]
-
-        return cls.from_row_dict(selected)
-
-    @classmethod
-    def load_all(
-        cls,
-        path: str | Path,
-        fmt: Literal["parquet", "ipc"] | None = None,
-    ) -> list[ARNoiseWhitener]:
-        """Recover all stored `ARNoiseWhitener` rows from a Parquet or Arrow IPC file.
-
-        Parameters
-        ----------
-        path : str | Path
-            Path to the Parquet or Arrow IPC file.
-        fmt : {"parquet", "ipc"} | None, optional
-            Storage format override, or `None` to infer from `path`, by default None
-
-        Returns
-        -------
-        list[ARNoiseWhitener]
-            List of reconstructed `ARNoiseWhitener` instances in row order.
-        """
-        target = Path(path)
-        resolved_fmt = cls._infer_format(target, fmt)
-        table = cls._read_table(target, resolved_fmt)
-        return [cls.from_row_dict(r) for r in table.to_pylist()]
 
     @classmethod
     def white_noise(
@@ -2387,5 +2373,5 @@ def load_cached_noise_analysis(
         full_table = pq.read_table(resolved_cache)
         for idx in needed_row_indices:
             ch_num = row_to_ch[idx]
-            models_by_ch[ch_num] = ARNoiseWhitener.from_row_dict(full_table.slice(idx, 1).to_pylist()[0])
+            models_by_ch[ch_num] = NoiseModel.from_row_dict(full_table.slice(idx, 1).to_pylist()[0])
     return models_by_ch
