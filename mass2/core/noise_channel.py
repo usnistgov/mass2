@@ -246,44 +246,47 @@ def _analyze_one_channel_noise(noise_file: Path, pulse_length: int, max_order: i
 
 
 def _run_noise_pool(
-    tasks: Sequence[tuple[int, Path, int, int]],
+    tasks: Sequence[tuple[int, Path, int, int, str]],
     max_workers: int,
     progress: Progress,
     task_id: Any,
     mp_start_method: str | None = "spawn",
 ) -> tuple[dict[int, NoiseModel], bool]:
-    """Execute noise analysis tasks across a process pool and advance progress."""
+    """Execute noise analysis tasks across a process pool and advance `progress`."""
     results: dict[int, NoiseModel] = {}
     pool_broken = False
     if len(tasks) == 0:
         return results, pool_broken
 
-    # Avoid overhead of spawning processes if there's no parallel work to do
+    # Avoid the overhead of spawning processes if there's no parallel work to do
     if max_workers == 1 or len(tasks) == 1:
-        for ch_num, noise_file, pulse_length, max_order in tasks:
+        for ch_num, noise_file, pulse_length, max_order, model_id in tasks:
             try:
-                results[ch_num] = _analyze_one_channel_noise(noise_file, pulse_length, max_order)
+                results[ch_num] = _analyze_one_channel_noise(noise_file, pulse_length, max_order, model_id=model_id)
             except Exception as exc:
-                progress.console.print(f"[red]Failed chan {ch_num} ({noise_file.name}, order={max_order}):[/red] {exc}")
+                progress.console.print(
+                    f"[red]Failed chan {ch_num} ({noise_file.name}, order={max_order}, model_id='{model_id}'):[/red] {exc}"
+                )
             finally:
                 progress.advance(task_id, 1)
         return results, pool_broken
 
-    # With 2+ workers and 2+ processes to run, run them in parallel
+    # There are 2+ workers and 2+ processes to run, so run them in parallel.
     ctx = mp.get_context(mp_start_method) if mp_start_method is not None else None
     with ProcessPoolExecutor(max_workers=max_workers, mp_context=ctx) as executor:
         future_to_task = {
-            executor.submit(_analyze_one_channel_noise, noise_file, pulse_length, max_order): (
+            executor.submit(_analyze_one_channel_noise, noise_file, pulse_length, max_order, model_id): (
                 ch_num,
                 noise_file,
                 pulse_length,
                 max_order,
+                model_id,
             )
-            for ch_num, noise_file, pulse_length, max_order in tasks
+            for ch_num, noise_file, pulse_length, max_order, model_id in tasks
         }
 
         for future in as_completed(future_to_task):
-            ch_num, noise_file, pulse_length, max_order = future_to_task[future]
+            ch_num, noise_file, pulse_length, max_order, model_id = future_to_task[future]
             try:
                 results[ch_num] = future.result()
             except BrokenProcessPool:
@@ -291,7 +294,9 @@ def _run_noise_pool(
                 pool_broken = True
                 break
             except Exception as exc:
-                progress.console.print(f"[red]Failed chan {ch_num} ({noise_file.name}, order={max_order}):[/red] {exc}")
+                progress.console.print(
+                    f"[red]Failed chan {ch_num} ({noise_file.name}, order={max_order}, model_id='{model_id}'):[/red] {exc}"
+                )
             finally:
                 progress.advance(task_id, 1)
 
@@ -299,7 +304,7 @@ def _run_noise_pool(
 
 
 def _parallel_compute_noise_analysis(
-    tasks: Sequence[tuple[int, Path, int, int]], *, max_workers_cap: int = 16
+    tasks: Sequence[tuple[int, Path, int, int, str]], *, max_workers_cap: int = 16
 ) -> dict[int, NoiseModel]:
     total_jobs = len(tasks)
     if total_jobs == 0:
@@ -335,6 +340,7 @@ def compute_and_cache_noise_analysis(
     noise_folder: str | Path,
     missing_ch_nums: Collection[int],
     pulse_length: int,
+    model_id: str,
     max_order: int = 256,
     noise_raw_prefix: str = "",
     noise_raw_suffix: str = "ljh",
@@ -353,6 +359,8 @@ def compute_and_cache_noise_analysis(
         Channel numbers that need noise models computed.
     pulse_length : int
         The anticipated pulse record length to target for analysis
+    model_id : str, optional
+            What model type to use. Can be {"ar", "toeplitz"}, by default "ar"
     max_order : int, optional
         Maximum autoregressive order passed to `NoiseChannel.model_noise`. Default is 256.
     noise_raw_prefix : str, optional
@@ -372,7 +380,7 @@ def compute_and_cache_noise_analysis(
     assert noise_folder.is_dir(), f"Need valid noise_folder for cache misses {missing_ch_nums}: {noise_folder=}"
 
     models_by_ch: dict[int, NoiseModel | None] = {}
-    tasks: list[tuple[int, Path, int, int]] = []
+    tasks: list[tuple[int, Path, int, int, str]] = []
     failed_ch_nums: list[int] = []
     for ch_num in missing_ch_nums:
         filename = f"{noise_raw_prefix}*_chan{ch_num}.{noise_raw_suffix}"
@@ -384,12 +392,13 @@ def compute_and_cache_noise_analysis(
         if len(globpath) > 1:
             print(f"Ambiguous      chan {ch_num:4d}. {len(globpath)} files found as {noise_folder}/{filename}")
         noise_file = globpath[-1]
-        tasks.append((ch_num, noise_file, pulse_length, max_order))
+        tasks.append((ch_num, noise_file, pulse_length, max_order, model_id))
 
     computed = _parallel_compute_noise_analysis(tasks)
     new_models: list[NoiseModel] = []
 
-    for ch_num, _, _, _ in tasks:
+    for task in tasks:
+        ch_num = task[0]
         model = computed.get(ch_num)
         if model is not None:
             models_by_ch[ch_num] = model

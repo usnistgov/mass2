@@ -2337,7 +2337,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
 
 
 def load_cached_noise_analysis(
-    resolved_cache: str | Path, channel_numbers: Iterable[int], pulse_length: int, project_offset: bool
+    resolved_cache: str | Path, channel_numbers: Iterable[int], pulse_length: int, project_offset: bool, model_id: str
 ) -> dict[int, NoiseModel | None]:
     models_by_ch: dict[int, NoiseModel | None] = {}
     scan_cols = ["model_id", "pulse_length", "sample_rate", "project_offset", "metadata_json"]
@@ -2361,6 +2361,7 @@ def load_cached_noise_analysis(
             (pl.col("channum") == ch_num)
             & (pl.col("pulse_length") == pulse_length)
             & (pl.col("project_offset") == bool(project_offset))
+            & (pl.col("model_id") == model_id)
             # & (pl.col("sample_rate") == fs)
         )
         if hits.height > 0:
