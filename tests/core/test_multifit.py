@@ -23,7 +23,7 @@ def generate_and_fit_fake_data(
     rng = np.random.default_rng(seed)
 
     # Generate MnKAlpha line data
-    line = mass2.calibration.fluorescence_lines.MnKAlpha
+    line = mass2.calibration.fluorescence_lines.spectra["MnKAlpha"]
     mn_values = line.rvs(size=n_mn_counts, instrument_gaussian_fwhm=mn_fwhm_ev, rng=rng)
 
     gaussian_values = []
