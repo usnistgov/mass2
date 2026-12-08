@@ -213,8 +213,14 @@ class MLEModel(lmfit.Model):
         return result
 
 
+class _CompositeMetadataMixin:
+    shortname: str = ""
+    peak_prefix: str = ""
+    peak_energy: float = 0.0
+
+
 # first parent has precedence for repeated method (eg fit)
-class CompositeMLEModel(MLEModel, lmfit.CompositeModel):
+class CompositeMLEModel(MLEModel, lmfit.CompositeModel, _CompositeMetadataMixin):
     """A version of lmfit.CompositeModel that uses Maximum Likelihood weights
     in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
     "Maximum-Likelihood Fits to Histograms for Improved Parameter Estimation"
@@ -237,10 +243,8 @@ class CompositeMLEModel(MLEModel, lmfit.CompositeModel):
         return CompositeMLEModel(self, other, lmfit.model.operator.truediv)
 
 
-class GenericLineModel(MLEModel):
+class GenericLineModel(MLEModel, _CompositeMetadataMixin):
     """A generic line model for fitting spectral lines."""
-
-    shortname: str = ""
 
     def __init__(
         self,
@@ -369,10 +373,20 @@ class GenericLineModel(MLEModel):
             self.set_param_hint("tail_share_hi", value=0, min=0, max=1, vary=False)
             self.set_param_hint("tail_tau_hi", value=nominal_peak_energy / 200, min=0, max=nominal_peak_energy / 10, vary=False)
 
-    def guess(self, data: ArrayLike, bin_centers: ArrayLike, dph_de: float, **kwargs: Any) -> lmfit.Parameters:
-        "Guess values for the peak_ph, integral, and background."
+    def guess(
+        self,
+        data: ArrayLike,
+        x: ArrayLike | None = None,
+        dph_de: float | None = None,
+        *,
+        bin_centers: ArrayLike | None = None,
+        **kwargs: Any,
+    ) -> lmfit.Parameters:
+        """Guess values for the peak_ph, integral, and background."""
+        assert dph_de is not None, "dph_de must be provided to guess()"
         data = np.asarray(data)
-        bin_centers = np.asarray(bin_centers)
+        # bin_centers was the typical name, but it's not compatible with the base class, so change to `x`
+        bin_centers = np.asarray(x) if bin_centers is None else np.asarray(bin_centers)
         order_stat = np.array(data.cumsum(), dtype=float) / data.sum()
 
         def percentiles(p: float) -> NDArray:
@@ -395,6 +409,8 @@ class GenericLineModel(MLEModel):
 
 class LineModelResult(lmfit.model.ModelResult):
     """like lmfit.model.Model result, but with some convenient plotting functions for line spectra fits"""
+
+    energies: NDArray | None = None
 
     def _compact_fit_report(self) -> str:
         """A compact fit report suitable for annotating a plot"""

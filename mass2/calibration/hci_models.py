@@ -12,7 +12,7 @@ import xraydb
 import mass2
 from mass2.calibration.fluorescence_lines import spectra
 from mass2.calibration import hci_lines  # noqa: F401
-from mass2.calibration.line_models import GenericLineModel
+from mass2.calibration.line_models import GenericLineModel, CompositeMLEModel
 
 
 def initialize_hci_line_model(line_name: str, has_linear_background: bool = False, has_tails: bool = False) -> GenericLineModel:
@@ -41,17 +41,17 @@ def initialize_hci_line_model(line_name: str, has_linear_background: bool = Fals
 
 def initialize_hci_composite_model(
     composite_name: str,
-    individual_models: list[GenericLineModel],
+    individual_models: list[GenericLineModel | CompositeMLEModel],
     has_linear_background: bool = False,
     peak_component_name: str | None = None,
-) -> GenericLineModel:
+) -> GenericLineModel | CompositeMLEModel:
     """Initializes composite lmfit model from the sum of input models
 
     Parameters
     ----------
     composite_name : str
         name given to composite line model
-    individual_models : list[GenericLineModel]
+    individual_models : list[GenericLineModel | CompositeMLEModel]
         Models to sum into a composite
     has_linear_background : bool, optional
         include a single linear background on top of group of lorentzians, by default False
@@ -60,11 +60,11 @@ def initialize_hci_composite_model(
 
     Returns
     -------
-    GenericLineModel
+    GenericLineModel | CompositeMLEModel
         The new composite line
     """
 
-    composite_model: GenericLineModel = individual_models[0]
+    composite_model: GenericLineModel | CompositeMLEModel = individual_models[0]
     for m in individual_models[1:]:
         composite_model += m
     composite_model.name = composite_name
@@ -84,7 +84,7 @@ def initialize_hci_composite_model(
     num_line_components = len(line_model_components)
     line_component_prefixes = [iComp.prefix for iComp in line_model_components]
     line_component_energies = [iComp.spect.peak_energy for iComp in line_model_components]
-    for i in np.arange(num_line_components):
+    for i in range(num_line_components):
         if i != peak_component_index:
             # Single fwhm across model
             composite_model.set_param_hint(f"{line_component_prefixes[i]}fwhm", expr=f"{composite_model.peak_prefix}fwhm")
@@ -100,7 +100,7 @@ def initialize_hci_composite_model(
 
 def initialize_HLike_2P_model(
     element: str, conf: str, has_linear_background: bool = False, has_tails: bool = False, vary_amp_ratio: bool = False
-) -> GenericLineModel:
+) -> GenericLineModel | CompositeMLEModel:
     """Initializes H-like 2P models consisting of J=1/2 and J=3/2 lines
 
     Parameters
@@ -118,7 +118,7 @@ def initialize_HLike_2P_model(
 
     Returns
     -------
-    GenericLineModel
+    GenericLineModel | CompositeMLEModel
         The new composite line
     """
 
@@ -149,7 +149,7 @@ def initialize_HLike_2P_model(
 
 def initialize_HeLike_complex_model(
     element: str, has_linear_background: bool = False, has_tails: bool = False, additional_line_names: list = []
-) -> GenericLineModel:
+) -> GenericLineModel | CompositeMLEModel:
     """Initializes 1s2s,2p He-like complexes for a given element.
 
     By default, uses only the 1s.2s 3S J=1, 1s.2p 3P* J=1, and 1s.2p 1P* J=1 lines.
@@ -167,7 +167,7 @@ def initialize_HeLike_complex_model(
 
     Returns
     -------
-    GenericLineModel
+    GenericLineModel | CompositeMLEModel
         A model of the given HCI complex.
     """
 
@@ -179,7 +179,7 @@ def initialize_HeLike_complex_model(
     line_names = np.hstack([[line_name_1s2s_3S, line_name_1s2p_3P, line_name_1s2p_1P], additional_line_names])
     # Set up lines and models based on line_names
     # individual_lines = [spectra[i_line_name]() for i_line_name in line_names]
-    individual_models = [
+    individual_models: list[GenericLineModel | CompositeMLEModel] = [
         initialize_hci_line_model(i_line_name, has_linear_background=False, has_tails=has_tails) for i_line_name in line_names
     ]
     # Set up composite model
@@ -193,7 +193,9 @@ def initialize_HeLike_complex_model(
     return composite_model
 
 
-def add_bg_model(generic_model: GenericLineModel, vary_slope: bool = False) -> GenericLineModel:
+def add_bg_model(
+    generic_model: GenericLineModel | CompositeMLEModel, vary_slope: bool = False
+) -> GenericLineModel | CompositeMLEModel:
     """Adds a LinearBackgroundModel to a generic lmfit model
 
     Parameters
