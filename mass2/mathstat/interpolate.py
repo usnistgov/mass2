@@ -28,10 +28,11 @@ Joe Fowler, NIST
 Created Feb 2014
 """
 
-from numpy.typing import NDArray, ArrayLike
 import numpy as np
 import scipy as sp
+from numpy.typing import NDArray, ArrayLike
 from scipy.interpolate import splev
+from typing import overload
 
 
 class CubicSpline:
@@ -204,7 +205,18 @@ class CubicSpline:
         return np.zeros_like(xtest)
 
 
-def k_spline(x: NDArray, y: NDArray) -> NDArray:
+@overload
+def k_spline(x: float, y: float) -> float: ...
+
+
+@overload
+def k_spline(
+    x: NDArray,
+    y: NDArray,
+) -> NDArray: ...
+
+
+def k_spline(x: NDArray | float, y: NDArray | float) -> NDArray | float:
     """Compute the spline covariance kernel, R&W eq 6.28."""
     v = np.minimum(x, y)
     return v**3 / 3 + v**2 / 2 * np.abs(x - y)

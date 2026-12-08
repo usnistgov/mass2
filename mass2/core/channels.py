@@ -521,12 +521,12 @@ class Channels:
         """Return a path in an output folder named like the run number, sibling to the LJH folder."""
         ljh_path = self.get_an_ljh_path()
         base_name, _ = ljh_path.name.split("_chan")
-        date, run_num = base_name.split("_run")  # timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        _date, run_num = base_name.split("_run")  # timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         output_dir = ljh_path.parent.parent / f"{run_num}mass2_output"
         output_dir.mkdir(parents=True, exist_ok=True)
         return output_dir / filename
 
-    def add_noise_analysis(  # ruff: ignore[too-many-locals]
+    def add_noise_analysis(
         self,
         noise_folder: str | Path | None = None,
         cache_path: str | Path | None = None,

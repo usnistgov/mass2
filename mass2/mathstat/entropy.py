@@ -158,7 +158,7 @@ def laplace_entropy_approx(x: ArrayLike, w: float = 1.0) -> float:
 
     # kde = unnormalized kernel-density estimator.
     kde = sp.signal.fftconvolve(c, kernel, mode="full")[nx:-nx]
-    minkern = kernel.min()
+    minkern = np.min(kernel)
     kde[kde < minkern] = minkern
 
     # p = normalized probability distribution.
@@ -464,7 +464,8 @@ def laplace_cross_entropy_approx(x: ArrayLike, y: ArrayLike, w: float = 1.0) -> 
 
     # kde = unnormalized kernel-density estimator.
     kde = sp.signal.fftconvolve(cx, kernel, mode="full")[nx:-nx]
-    kde[kde < kernel.min()] = kernel.min()
+    min_k = np.min(kernel)
+    kde[kde < min_k] = min_k
 
     # p = normalized probability distribution.
     norm = 1.0 / sp.integrate.simpson(kde, dx=db)

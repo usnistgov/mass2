@@ -258,6 +258,7 @@ def levinson_durbin(
     n = len(r)
     f = np.zeros(n, dtype=float)
     b = np.zeros(n, dtype=float)
+    W: np.ndarray | None = None
 
     if generate_whitener:
         W = np.zeros((n, n), dtype=float)
@@ -277,9 +278,11 @@ def levinson_durbin(
         f[: k + 1] *= scale
         b[: k + 1] = f[k::-1]
         if generate_whitener:
+            assert W is not None
             W[k, : k + 1] = b[: k + 1] / np.sqrt(b[k])
 
     if generate_whitener:
+        assert W is not None
         return (f, W)
     if check_pd:
         return f, is_pd

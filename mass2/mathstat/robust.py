@@ -447,7 +447,9 @@ def _Qscale_subroutine(x: np.ndarray, n: int, target_k: int) -> tuple[float, int
 
     # In this loop, we close in on the Q that we seek by doing a bisection search of each row,
     # with left and right representing the smallest and largest column #s still in the running.
-    for counter in range(n + 10):
+    trial_distance = np.inf
+    max_bisections = n + 10
+    for counter in range(max_bisections):
         trial_distance, trial_q_row, trial_q_col = _choose_trial_val(left, right, x, n)
         # In each row i, find the highest index trial_column such that x[tc]-x[i] < trial_distance
         # If such an index is out of the candidate range, then let it be left-1 or right.
@@ -506,4 +508,4 @@ def _Qscale_subroutine(x: np.ndarray, n: int, target_k: int) -> tuple[float, int
                 left[i] = max(trial_column[i] + 1, i + 1 + _count_row_below(x, i, trial_distance, True))
             left[trial_q_row] = trial_column[trial_q_row] + 2
 
-    return trial_distance, counter
+    return trial_distance, max_bisections

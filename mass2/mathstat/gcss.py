@@ -67,7 +67,8 @@ def gcss(A: ArrayLike, B: ArrayLike, ncol: int) -> NDArray:  # noqa: PLR0914
     for iter in range(ncol):
         # Tentatively choose to eliminate column p, the one with the biggest (f/g) ratio.
         # "Tentative" because we still have to check for numerical problems.
-        p = int(np.where(g > 0, f / np.where(g > 0, g, 1.0), -np.inf).argmax())
+        denom = np.where(g > 0, g, 1.0)
+        p = int(np.argmax(np.where(g > 0, f / denom, -np.inf)))
         delta = AtA[:, p].copy()
         gamma = BtA[:, p].copy()
         for k in range(iter):

@@ -293,7 +293,8 @@ def computeSpectrum(
         w = window(window_length)
     else:
         w = np.asarray(window, dtype=float)
-        assert len(w) == window_length
+    assert isinstance(w, np.ndarray)
+    assert len(w) == window_length
 
     if segfactor == 1:
         spec = PowerSpectrum(M, dt=dt)
