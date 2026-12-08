@@ -18,6 +18,7 @@ dependencies = [
     "fastdtw",
     "h5py >= 3.0",
     "indexedproperty",
+    "ipython",
     "llvmlite >= 0.45",
     "lmfit>=0.9.11",
     "marimo",
@@ -119,7 +120,7 @@ include = ["tests/**"]
 possibly-unresolved-reference = "warn"
 
 [tool.ty.src]
-exclude = ["mass2/data/notebook_starter_template.py", "examples/broken/**", "examples/npy_data*.py"]
+exclude = ["mass2/data/notebook_starter_template.py", "examples/broken/**", "examples/npy_data*.py", "setup.py"]
 
 [tool.pytest.ini_options]
 addopts = "-p no:dash"
