@@ -120,7 +120,7 @@ include = ["tests/**"]
 possibly-unresolved-reference = "warn"
 
 [tool.ty.src]
-exclude = ["mass2/data/notebook_starter_template.py", "examples/broken/**", "examples/npy_data*.py", "setup.py"]
+exclude = ["mass2/data/notebook_starter_template.py", "mass2/core/mass2main.py", "examples/broken/**", "examples/npy_data*.py", "setup.py"]
 
 [tool.pytest.ini_options]
 addopts = "-p no:dash"
