@@ -240,6 +240,8 @@ class CompositeMLEModel(MLEModel, lmfit.CompositeModel):
 class GenericLineModel(MLEModel):
     """A generic line model for fitting spectral lines."""
 
+    shortname: str = ""
+
     def __init__(
         self,
         spect: "SpectralLine",
@@ -378,7 +380,7 @@ class GenericLineModel(MLEModel):
             return bin_centers[(order_stat > p).argmax()]
 
         fwhm_arb = 0.7 * (percentiles(0.75) - percentiles(0.25))
-        peak_ph = bin_centers[data.argmax()]
+        peak_ph = bin_centers[np.argmax(data)]
         if len(data) > 20:
             # Ensure baseline guess > 0 (see Issue #152). Guess at least 1 background across all bins
             baseline = max(data[0:10].mean(), 1.0 / len(data))
@@ -473,29 +475,33 @@ class LineModelResult(lmfit.model.ModelResult):
 
     def _validate_bins_per_fwhm(self, minimum_bins_per_fwhm: float) -> None:
         """Validate that the bin size is small enough compared to the fitted FWHM to prevent approximation problems."""
+        assert self.userkws is not None
         if "bin_centers" not in self.userkws:
             return  # i guess someone used this for a non histogram fit
         if not VALIDATE_BIN_SIZE:
             return
         bin_centers = self.userkws["bin_centers"]
         bin_size = bin_centers[1] - bin_centers[0]
-        for iComp in self.components:
-            prefix = iComp.prefix
-            dphde = f"{prefix}dph_de"
-            fwhm = f"{prefix}fwhm"
-            if (dphde in self.params) and (fwhm in self.params):
-                bin_size_energy = bin_size / self.params[dphde]
-                instrument_gaussian_fwhm = self.params[fwhm].value
-                minimum_fwhm_energy = iComp.spect.minimum_fwhm(instrument_gaussian_fwhm)
-                bins_per_fwhm = minimum_fwhm_energy / bin_size_energy
-                if bins_per_fwhm < minimum_bins_per_fwhm:
-                    msg = f"""bins are too large.
-Bin size (energy units) = {bin_size_energy:.3g}, fit FWHM (energy units) = {instrument_gaussian_fwhm:.3g}
-Minimum FWHM accounting for narrowest Lorentzian in spectrum (energy units) = {minimum_fwhm_energy:.3g}
-Bins per FWHM = {bins_per_fwhm:.3g}, Minimum Bins per FWHM = {minimum_bins_per_fwhm:.3g}
-To avoid this error:
-1. use smaller bins, or
-2. pass a smaller value of `minimum_bins_per_fwhm` to .fit, or
-3. set `mass2.calibration.line_models.VALIDATE_BIN_SIZE = False`.
-See https://github.com/usnistgov/mass/issues/162 for discussion on this issue"""
-                    raise ValueError(msg)
+
+        components = getattr(self, "components", None)
+        if components is not None:
+            for iComp in components:
+                prefix = iComp.prefix
+                dphde = f"{prefix}dph_de"
+                fwhm = f"{prefix}fwhm"
+                if (dphde in self.params) and (fwhm in self.params):
+                    bin_size_energy = bin_size / self.params[dphde]
+                    instrument_gaussian_fwhm = self.params[fwhm].value
+                    minimum_fwhm_energy = iComp.spect.minimum_fwhm(instrument_gaussian_fwhm)
+                    bins_per_fwhm = minimum_fwhm_energy / bin_size_energy
+                    if bins_per_fwhm < minimum_bins_per_fwhm:
+                        msg = f"""bins are too large.
+    Bin size (energy units) = {bin_size_energy:.3g}, fit FWHM (energy units) = {instrument_gaussian_fwhm:.3g}
+    Minimum FWHM accounting for narrowest Lorentzian in spectrum (energy units) = {minimum_fwhm_energy:.3g}
+    Bins per FWHM = {bins_per_fwhm:.3g}, Minimum Bins per FWHM = {minimum_bins_per_fwhm:.3g}
+    To avoid this error:
+    1. use smaller bins, or
+    2. pass a smaller value of `minimum_bins_per_fwhm` to .fit, or
+    3. set `mass2.calibration.line_models.VALIDATE_BIN_SIZE = False`.
+    See https://github.com/usnistgov/mass/issues/162 for discussion on this issue"""
+                        raise ValueError(msg)
