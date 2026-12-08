@@ -9,8 +9,9 @@ import shutil
 import re
 import struct
 import numpy as np
-from typing import BinaryIO
 import pathlib
+from collections.abc import Collection
+from typing import BinaryIO
 from packaging.version import Version
 
 from .ljhfiles import LJHFile
@@ -47,13 +48,13 @@ def find_ljh_files(
     folder: str | pathlib.Path,
     ext: str = ".ljh",
     search_subdirectories: bool = False,
-    exclude_ch_nums: list[int] = [],
-    include_ch_nums: list[int] | None = None,
+    exclude_ch_nums: Collection[int] = [],
+    include_ch_nums: Collection[int] | None = None,
 ) -> list[str]:
     """Finds all files of a specific file extension in the given folder and (optionally) its subfolders.
 
-    An optional list of channel numbers can be excluded from the results. Also optionally, the results
-    can be restricted only to a specific list of channel numbers.
+    An optional Collection of channel numbers can be excluded from the results. Also optionally, the results
+    can be restricted only to a specific Collection of channel numbers.
 
     Parameters
     ----------
@@ -63,10 +64,10 @@ def find_ljh_files(
         The filename extension to search for, by default ".ljh"
     search_subdirectories : bool, optional
         Whether to search the subdirectories of `folder` recursively, by default False
-    exclude_ch_nums : list[int], optional
-        List of channel numbers to exclude from the results, by default []
-    include_ch_nums : list[int] | None, optional
-        If not None, then a list of channel # such that results are excluded if they don't appear in the list, by default None
+    exclude_ch_nums : Collection[int], optional
+        Collection of channel numbers to exclude from the results, by default []
+    include_ch_nums : Collection[int] | None, optional
+        If not None, then a Collection of channel # such that results are excluded if they don't appear in it, by default None
 
     Returns
     -------

@@ -19,8 +19,9 @@ matplotlib.use("Agg")  # non-interactive backend for headless test runs
 import matplotlib.figure
 import matplotlib.pyplot as plt
 import numpy as np
-from numpy.typing import NDArray
 import pytest
+from dataclasses import dataclass
+from numpy.typing import NDArray
 from scipy import linalg, signal
 
 from mass2.core.noise_algorithms import ARNoiseWhitener, EmpiricalToeplitzNoiseModel
@@ -84,8 +85,29 @@ def simulate_arma22_lowpass_noise(  # ruff: ignore[too-many-positional-arguments
     return colored, b, a
 
 
+@dataclass(frozen=True)
+class WhiteNoiseSetup:
+    model: ARNoiseWhitener
+    sigma: float
+    fs: float
+    p: int
+
+
+@dataclass(frozen=True)
+class Arma22NoiseSetup:
+    model: ARNoiseWhitener
+    b: list[float]
+    a: list[float]
+    sigma_w: float
+    fs: float
+    p: int
+    psd_true: NDArray[np.float64]
+    gamma_true: NDArray[np.float64]
+    acf_true: NDArray[np.float64]
+
+
 @pytest.fixture(scope="module")
-def white_noise_setup() -> dict[str, object]:
+def white_noise_setup() -> WhiteNoiseSetup:
     rng = np.random.default_rng(101)
     sigma = 2.5
     train_seqs = simulate_white_noise(rng, N_TRAIN_SEQS, TRAIN_SEQ_LEN, sigma=sigma)
@@ -99,11 +121,11 @@ def white_noise_setup() -> dict[str, object]:
         label="white_250kHz",
         metadata={"noise_type": "white", "sigma": sigma},
     )
-    return {"model": model, "sigma": sigma, "fs": FS_HZ, "p": PULSE_LEN}
+    return WhiteNoiseSetup(model=model, sigma=sigma, fs=FS_HZ, p=PULSE_LEN)
 
 
 @pytest.fixture(scope="module")
-def arma22_noise_setup() -> dict[str, object]:
+def arma22_noise_setup() -> Arma22NoiseSetup:
     rng = np.random.default_rng(202)
     sigma_w = 1.5
     train_seqs, b, a = simulate_arma22_lowpass_noise(
@@ -127,7 +149,6 @@ def arma22_noise_setup() -> dict[str, object]:
         label="arma22_lp_2k_8k",
         metadata={"noise_type": "arma22", "poles_hz": [2000.0, 8000.0]},
     )
-
     # Exact theoretical one-sided PSD & autocovariance for ground-truth comparisons
     freqs_true: NDArray[np.float64] = model.digest["freqs_ar"]
     n_psd_bins = 2 * (len(freqs_true) - 1)
@@ -144,17 +165,17 @@ def arma22_noise_setup() -> dict[str, object]:
     gamma_true = (sigma_w**2) * np.array([np.sum(h_imp[: imp_len - k] * h_imp[k:]) for k in range(PULSE_LEN)])
     acf_true = gamma_true / gamma_true[0]
 
-    return {
-        "model": model,
-        "b": b,
-        "a": a,
-        "sigma_w": sigma_w,
-        "fs": FS_HZ,
-        "p": PULSE_LEN,
-        "psd_true": psd_true,
-        "gamma_true": gamma_true,
-        "acf_true": acf_true,
-    }
+    return Arma22NoiseSetup(
+        model=model,
+        b=b,
+        a=a,
+        sigma_w=sigma_w,
+        fs=FS_HZ,
+        p=PULSE_LEN,
+        psd_true=psd_true,
+        gamma_true=gamma_true,
+        acf_true=acf_true,
+    )
 
 
 # ----------------------------------------------------------------------
@@ -209,10 +230,10 @@ def test_1d_single_sequence_and_uncalibrated_mode() -> None:
 # ----------------------------------------------------------------------
 
 
-def test_white_noise_model_and_digest(white_noise_setup: dict[str, object]) -> None:
-    model: ARNoiseWhitener = white_noise_setup["model"]  # type: ignore[assignment]
-    sigma: float = white_noise_setup["sigma"]  # type: ignore[assignment]
-    fs: float = white_noise_setup["fs"]  # type: ignore[assignment]
+def test_white_noise_model_and_digest(white_noise_setup: WhiteNoiseSetup) -> None:
+    model = white_noise_setup.model
+    sigma = white_noise_setup.sigma
+    fs = white_noise_setup.fs
     d = model.digest
 
     # Reflection coefficients should fluctuate around the statistical noise floor 1/sqrt(N_eff)
@@ -238,10 +259,10 @@ def test_white_noise_model_and_digest(white_noise_setup: dict[str, object]) -> N
     assert np.max(np.abs(d["autocorr"][1:])) < 0.05
 
 
-def test_white_noise_whitening_and_offset_invariance(white_noise_setup: dict[str, object]) -> None:
-    model: ARNoiseWhitener = white_noise_setup["model"]  # type: ignore[assignment]
-    sigma: float = white_noise_setup["sigma"]  # type: ignore[assignment]
-    p: int = white_noise_setup["p"]  # type: ignore[assignment]
+def test_white_noise_whitening_and_offset_invariance(white_noise_setup: WhiteNoiseSetup) -> None:
+    model: ARNoiseWhitener = white_noise_setup.model
+    sigma: float = white_noise_setup.sigma
+    p: int = white_noise_setup.p
 
     rng = np.random.default_rng(303)
     # Column-oriented batch of shape (p, 300)
@@ -265,12 +286,12 @@ def test_white_noise_whitening_and_offset_invariance(white_noise_setup: dict[str
 # ----------------------------------------------------------------------
 
 
-def test_arma22_spectrum_and_autocorrelation(arma22_noise_setup: dict[str, object]) -> None:
-    model: ARNoiseWhitener = arma22_noise_setup["model"]  # type: ignore[assignment]
-    sigma_w: float = arma22_noise_setup["sigma_w"]  # type: ignore[assignment]
-    psd_true: np.ndarray = arma22_noise_setup["psd_true"]  # type: ignore[assignment]
-    gamma_true: np.ndarray = arma22_noise_setup["gamma_true"]  # type: ignore[assignment]
-    acf_true: np.ndarray = arma22_noise_setup["acf_true"]  # type: ignore[assignment]
+def test_arma22_spectrum_and_autocorrelation(arma22_noise_setup: Arma22NoiseSetup) -> None:
+    model: ARNoiseWhitener = arma22_noise_setup.model
+    sigma_w: float = arma22_noise_setup.sigma_w
+    psd_true: np.ndarray = arma22_noise_setup.psd_true
+    gamma_true: np.ndarray = arma22_noise_setup.gamma_true
+    acf_true: np.ndarray = arma22_noise_setup.acf_true
     d = model.digest
 
     # AR(q) needs higher order than 2 to approximate the 30 kHz MA zero pair, while staying < max_order
@@ -289,12 +310,12 @@ def test_arma22_spectrum_and_autocorrelation(arma22_noise_setup: dict[str, objec
 
 
 def test_arma22_whitening_and_parameter_uncertainty_calibration(  # ruff: ignore[too-many-locals]
-    arma22_noise_setup: dict[str, object],
+    arma22_noise_setup: Arma22NoiseSetup,
 ) -> None:
-    model: ARNoiseWhitener = arma22_noise_setup["model"]  # type: ignore[assignment]
-    sigma_w: float = arma22_noise_setup["sigma_w"]  # type: ignore[assignment]
-    fs: float = arma22_noise_setup["fs"]  # type: ignore[assignment]
-    p: int = arma22_noise_setup["p"]  # type: ignore[assignment]
+    model: ARNoiseWhitener = arma22_noise_setup.model
+    sigma_w: float = arma22_noise_setup.sigma_w
+    fs: float = arma22_noise_setup.fs
+    p: int = arma22_noise_setup.p
 
     rng = np.random.default_rng(404)
     n_trials = 400
@@ -333,9 +354,9 @@ def test_arma22_whitening_and_parameter_uncertainty_calibration(  # ruff: ignore
     assert np.isclose(se_pred, se_empirical, rtol=0.12)
 
 
-def test_shape_mismatch_errors(arma22_noise_setup: dict[str, object]) -> None:
-    model: ARNoiseWhitener = arma22_noise_setup["model"]  # type: ignore[assignment]
-    p: int = arma22_noise_setup["p"]  # type: ignore[assignment]
+def test_shape_mismatch_errors(arma22_noise_setup: Arma22NoiseSetup) -> None:
+    model: ARNoiseWhitener = arma22_noise_setup.model
+    p: int = arma22_noise_setup.p
 
     with pytest.raises(ValueError, match="length p="):
         model.whiten(np.zeros(p + 10))
@@ -352,12 +373,12 @@ def test_shape_mismatch_errors(arma22_noise_setup: dict[str, object]) -> None:
 
 
 def test_optimal_fitter_matches_explicit_pinv_and_gls(  # ruff: ignore[too-many-locals]
-    arma22_noise_setup: dict[str, object],
+    arma22_noise_setup: Arma22NoiseSetup,
 ) -> None:
-    model: ARNoiseWhitener = arma22_noise_setup["model"]  # type: ignore[assignment]
-    sigma_w: float = arma22_noise_setup["sigma_w"]  # type: ignore[assignment]
-    fs: float = arma22_noise_setup["fs"]  # type: ignore[assignment]
-    p: int = arma22_noise_setup["p"]  # type: ignore[assignment]
+    model: ARNoiseWhitener = arma22_noise_setup.model
+    sigma_w: float = arma22_noise_setup.sigma_w
+    fs: float = arma22_noise_setup.fs
+    p: int = arma22_noise_setup.p
 
     # 3-component linear model matrix M of shape (p, 3)
     t = np.arange(p) / fs
@@ -439,11 +460,11 @@ def test_optimal_fitter_rank_deficient_and_no_offset_projection() -> None:
 # ----------------------------------------------------------------------
 
 
-def test_whiten_long_toeplitz_and_exact_ar(arma22_noise_setup: dict[str, object]) -> None:
-    model: ARNoiseWhitener = arma22_noise_setup["model"]  # type: ignore[assignment]
-    sigma_w: float = arma22_noise_setup["sigma_w"]  # type: ignore[assignment]
-    fs: float = arma22_noise_setup["fs"]  # type: ignore[assignment]
-    p: int = arma22_noise_setup["p"]  # type: ignore[assignment]
+def test_whiten_long_toeplitz_and_exact_ar(arma22_noise_setup: Arma22NoiseSetup) -> None:
+    model: ARNoiseWhitener = arma22_noise_setup.model
+    sigma_w: float = arma22_noise_setup.sigma_w
+    fs: float = arma22_noise_setup.fs
+    p: int = arma22_noise_setup.p
     q = model.selected_order
 
     rng = np.random.default_rng(505)
@@ -473,7 +494,7 @@ def test_whiten_long_toeplitz_and_exact_ar(arma22_noise_setup: dict[str, object]
     assert np.isclose(np.mean(np.sum(z_exact**2, axis=1)), long_len - 1, rtol=0.05)
 
     with pytest.raises(ValueError, match="Unknown mode"):
-        model.whiten_long(long_batch[0], mode="invalid")  # type: ignore[arg-type]
+        model.whiten_long(long_batch[0], mode="invalid")  # ty: ignore[invalid-argument-type]
 
 
 # ----------------------------------------------------------------------
@@ -481,9 +502,9 @@ def test_whiten_long_toeplitz_and_exact_ar(arma22_noise_setup: dict[str, object]
 # ----------------------------------------------------------------------
 
 
-def test_digest_and_plot_digest(arma22_noise_setup: dict[str, object]) -> None:
-    model: ARNoiseWhitener = arma22_noise_setup["model"]  # type: ignore[assignment]
-    p: int = arma22_noise_setup["p"]  # type: ignore[assignment]
+def test_digest_and_plot_digest(arma22_noise_setup: Arma22NoiseSetup) -> None:
+    model: ARNoiseWhitener = arma22_noise_setup.model
+    p: int = arma22_noise_setup.p
     d = model.digest
 
     expected_keys = {
@@ -529,14 +550,14 @@ def test_digest_and_plot_digest(arma22_noise_setup: dict[str, object]) -> None:
 @pytest.mark.parametrize("fmt,ext", [("parquet", ".parquet"), ("ipc", ".arrow")])
 def test_multi_row_persistence_roundtrip(
     tmp_path,
-    white_noise_setup: dict[str, object],
-    arma22_noise_setup: dict[str, object],
+    white_noise_setup: WhiteNoiseSetup,
+    arma22_noise_setup: Arma22NoiseSetup,
     fmt: str,
     ext: str,
 ) -> None:
-    m_white: ARNoiseWhitener = white_noise_setup["model"]  # type: ignore[assignment]
-    m_arma: ARNoiseWhitener = arma22_noise_setup["model"]  # type: ignore[assignment]
-    p: int = arma22_noise_setup["p"]  # type: ignore[assignment]
+    m_white: ARNoiseWhitener = white_noise_setup.model
+    m_arma: ARNoiseWhitener = arma22_noise_setup.model
+    p: int = arma22_noise_setup.p
 
     archive_path = tmp_path / f"noise_models{ext}"
 
@@ -554,6 +575,8 @@ def test_multi_row_persistence_roundtrip(
     rec_by_label = ARNoiseWhitener.load(archive_path, label="white_250kHz")
     rec_by_id = ARNoiseWhitener.load(archive_path, model_id=m_arma.model_id)
     rec_last = ARNoiseWhitener.load(archive_path, row=-1)
+    assert isinstance(rec_by_label, ARNoiseWhitener)
+    assert isinstance(rec_by_id, ARNoiseWhitener)
 
     assert rec_by_label.metadata == m_white.metadata
     assert rec_by_id.model_id == m_arma.model_id

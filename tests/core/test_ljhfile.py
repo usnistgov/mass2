@@ -54,17 +54,23 @@ def test_ljh_all_versions(tmp_path):  # noqa: PLR0914
         created_path = str(tmp_path / basename)
         with open(created_path, "wb") as fp:
             fp.write(template_file.header_string.encode("utf-8"))
-            for i in range(npulse):
-                t_ms = times_microsec[i] // 1000
-                if version == v200:
+            if version == v200:
+                for i in range(npulse):
+                    t_ms = times_microsec[i] // 1000
                     b = struct.pack("<hI", 0, t_ms)
-                elif version == v210:
+                    fp.write(b)
+                    fp.write(pulses[i].tobytes())
+            elif version == v210:
+                for i in range(npulse):
+                    t_ms = times_microsec[i] // 1000
                     b = struct.pack("<BBI", 0, 0, t_ms)
-                elif version == v220:
+                    fp.write(b)
+                    fp.write(pulses[i].tobytes())
+            elif version == v220:
+                for i in range(npulse):
                     b = struct.pack("<QQ", rowcount[i], time_offset + times_microsec[i])
-                fp.write(b)
-                # print(len(b))
-                fp.write(pulses[i].tobytes())
+                    fp.write(b)
+                    fp.write(pulses[i].tobytes())
 
         file = LJHFile.open(created_path)
         assert nsamples == file.nsamples

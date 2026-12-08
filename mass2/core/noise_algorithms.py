@@ -240,6 +240,11 @@ class NoiseModel(ABC):  # ruff: ignore[too-many-public-methods]
 
     @property
     @abstractmethod
+    def model_id(self) -> str:
+        """Unique identifier for this noise model, e.g. a UUID7 string."""
+
+    @property
+    @abstractmethod
     def welch_psd(self) -> tuple[np.ndarray, np.ndarray]:
         """Direct Welch-windowed one-sided power spectral density estimate.
 
@@ -789,7 +794,7 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
         self._project_offset = bool(project_offset)
         self._jitter = float(jitter)
         self.label = str(label)
-        self.model_id = str(model_id) if model_id is not None else str(uuid7())
+        self._model_id = str(model_id) if model_id is not None else str(uuid7())
         self.created_at = datetime.now(UTC).isoformat()
         self.metadata: dict[str, Any] = dict(metadata) if metadata is not None else {}
 
@@ -825,6 +830,10 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
     @property
     def model_type(self) -> str:
         return "toeplitz"
+
+    @property
+    def model_id(self) -> str:
+        return self._model_id
 
     @staticmethod
     def _solve_levinson_with_jitter(gamma: NDArray[np.float64], jitter: float) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -946,7 +955,7 @@ class EmpiricalToeplitzNoiseModel(NoiseModel):
         freqs_w, psd_w = self._welch_psd
         return {
             "model_type": self.model_type,
-            "model_id": self.model_id,
+            "model_id": self._model_id,
             "label": self.label,
             "created_at": self.created_at,
             "metadata_json": json.dumps(self.metadata),
@@ -1315,7 +1324,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         self.n_sequences = int(n_sequences)
         self.sequence_length = int(seq_length)
         self.label = str(label)
-        self.model_id = str(model_id) if model_id is not None else str(uuid7())
+        self._model_id = str(model_id) if model_id is not None else str(uuid7())
         self.created_at = datetime.now(UTC).isoformat()
         self.metadata: dict[str, Any] = dict(metadata) if metadata is not None else {}
 
@@ -1382,6 +1391,10 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
     @project_offset.setter
     def project_offset(self, value: bool) -> None:
         self._project_offset = bool(value)
+
+    @property
+    def model_id(self) -> str:
+        return self._model_id
 
     @property
     def welch_psd(self) -> tuple[np.ndarray, np.ndarray]:
@@ -2096,7 +2109,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         d = self.digest
         return {
             "model_type": self.model_type,
-            "model_id": self.model_id,
+            "model_id": self._model_id,
             "label": self.label,
             "created_at": self.created_at,
             "metadata_json": json.dumps(self.metadata),
@@ -2147,7 +2160,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         if row.get("model_type") not in {None, "ar"}:
             raise ValueError(f"Expected model_type='ar', got {row.get('model_type')!r}.")
         obj = object.__new__(cls)
-        obj.model_id = str(row["model_id"])
+        obj._model_id = str(row["model_id"])
         obj.label = str(row["label"])
         obj.created_at = str(row["created_at"])
         obj.metadata = json.loads(row["metadata_json"]) if row.get("metadata_json") else {}
@@ -2219,7 +2232,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         obj.n_sequences = 0
         obj.sequence_length = int(pulse_length)
         obj.label = str(label)
-        obj.model_id = str(model_id) if model_id is not None else str(uuid7())
+        obj._model_id = str(model_id) if model_id is not None else str(uuid7())
         obj.created_at = datetime.now(UTC).isoformat()
         obj.metadata = dict(metadata) if metadata is not None else {"noise_type": "white"}
 
@@ -2307,7 +2320,7 @@ class ARNoiseWhitener(NoiseModel):  # ruff: ignore[too-many-public-methods]
         obj.n_sequences = self.n_sequences
         obj.sequence_length = self.sequence_length
         obj.label = self.label if label is None else str(label)
-        obj.model_id = str(uuid7()) if model_id is None else str(model_id)
+        obj._model_id = str(uuid7()) if model_id is None else str(model_id)
         obj.created_at = datetime.now(UTC).isoformat()
         obj.metadata = dict(self.metadata)
 

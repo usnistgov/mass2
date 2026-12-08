@@ -5,6 +5,8 @@ import mass2
 import pytest
 import logging
 
+MnKAlpha = mass2.calibration.fluorescence_lines.spectra["MnKAlpha"]
+
 LOG = logging.getLogger("mass")
 
 rng = np.random.default_rng(19324234)  # make tests not fail randomly
@@ -54,7 +56,7 @@ class TestTimeDriftCorrection:
         return 1 + 0.005 * np.sin(2 * np.pi * t / 10000.0)
 
     def test_make_drifting_data(self):
-        distrib = mass2.calibration.MnKAlpha
+        distrib = MnKAlpha
         res_fwhm_ev = 3.0
         cps = 1
         duration_s = 10000
@@ -63,14 +65,14 @@ class TestTimeDriftCorrection:
 
     def test_time_drift_correct(self):
         """Simulate MnKAlpha data with a sinusoidal gain drift and check that time_drift_correct removes most of it."""
-        t, energy = make_drifting_data(mass2.calibration.MnKAlpha, 3.0, 1, 10000, self.gain_of_t)
+        t, energy = make_drifting_data(MnKAlpha, 3.0, 1, 10000, self.gain_of_t)
         df = pl.DataFrame({"timestamp": pl.from_epoch(pl.Series(t * 1e6).cast(pl.Int64), "us"), "energy": energy})
         header = mass2.ChannelHeader("drifting", None, 1, 1e-5, 10, 100, pl.DataFrame())
         ch = mass2.Channel(df, header, len(df)).time_drift_correct("timestamp", "energy", "energy_tdc")
         raw = ch.linefit("MnKAlpha", "energy", dlo=100, dhi=100)
         corrected = ch.linefit("MnKAlpha", "energy_tdc", dlo=100, dhi=100)
         assert corrected.params["fwhm"].value < 0.15 * raw.params["fwhm"].value
-        assert corrected.params["peak_ph"].value == pytest.approx(mass2.calibration.MnKAlpha.peak_energy, abs=1)
+        assert corrected.params["peak_ph"].value == pytest.approx(MnKAlpha.peak_energy, abs=1)
 
 
 def test_time_drift_correct_scale_invariant():
