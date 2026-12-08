@@ -57,12 +57,12 @@ dev = [
     "pytest",
     "pytest-benchmark",
     "ruff",
-    "mypy",
     "flake8",
     "pre-commit",
     "tox",
     "interrogate",
     "mktestdocs",
+    "ty>=1.3.0",
 ]
 
 [project.urls]
@@ -103,15 +103,20 @@ version_file = "mass2/_version.py"
 required-version = ">=0.11.0"
 # The minimum ruff version. Unlikely that we care, but GH Actions complains if left empty
 
+[tool.ty.analysis]
+# Optional: infer return types for unannotated functions/methods (default is "never")
+return-type-inference = "never"
 
-[tool.mypy]
-disable_error_code = ["import-untyped"]
-exclude = [
-    "mass2/data/notebook_starter_template.py",
-    "mass2/core/mass2main.py",
-    "mass2/core/mass2notebook.py"
-    ]
-disallow_untyped_defs = true
+[tool.ty.rules]
+# Tune individual rules to "error", "warn", or "ignore"
+unused-ignore-comment = "warn"
+possibly-unresolved-reference = "error"
+
+[[tool.ty.overrides]]
+# Example: relax noisy rules in generated or test code
+include = ["tests/**"]
+[tool.ty.overrides.rules]
+possibly-unresolved-reference = "warn"
 
 [tool.pytest.ini_options]
 addopts = "-p no:dash"
