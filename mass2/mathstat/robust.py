@@ -35,6 +35,7 @@ Rewritten with Numba Jan 23, 2025
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from numba import njit
+from typing import Literal, overload
 
 
 def bisquare_weighted_mean(x: ArrayLike, k: float, center: float | None = None, tol: float | None = None) -> float:
@@ -147,8 +148,29 @@ def median_abs_dev(x: ArrayLike, normalize: bool = False) -> float:
     return mad
 
 
+@overload
 def shorth_range(
-    x: ArrayLike, normalize: bool = False, sort_inplace: bool = False, location: bool = False
+    x: ArrayLike,
+    normalize: bool = False,
+    sort_inplace: bool = False,
+    location: Literal[False] = False,
+) -> float: ...
+
+
+@overload
+def shorth_range(
+    x: ArrayLike,
+    normalize: bool = False,
+    sort_inplace: bool = False,
+    location: Literal[True] = ...,
+) -> tuple[float, float, float]: ...
+
+
+def shorth_range(
+    x: ArrayLike,
+    normalize: bool = False,
+    sort_inplace: bool = False,
+    location: bool = False,
 ) -> float | tuple[float, float, float]:
     """Returns the Shortest Half (shorth) Range, a robust estimator of dispersion.
 

@@ -10,6 +10,9 @@ import numpy as np
 class Test_fit_kink:
     """Test the mass2.mathstat.fitting.fit_kink_model() function."""
 
+    x: np.ndarray
+    y: np.ndarray
+
     def setup_method(self):
         x = np.arange(10, dtype=float)
         y = np.array(x)
