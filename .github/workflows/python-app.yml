@@ -81,6 +81,6 @@ jobs:
       if: matrix.python-version == '3.14'
       run: uv run --frozen ruff format --check --diff
 
-    - name: Run mypy to check type annotations
+    - name: Check types with ty
       if: matrix.python-version == '3.14'
-      run: mypy mass2
+      run: uv run --frozen ty check
