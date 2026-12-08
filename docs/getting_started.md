@@ -442,7 +442,7 @@ use_noncal = pl.col("state_label") == "SCAN3"
 ch.plot_hist("energy_5lagy_best", edges, axis=ax2, use_expr=use_noncal)
 plt.title("Calibrated energy, state='SCAN3'")
 plt.xlabel("Pulse energy (eV)")
-plt.xlim([0, 1000])
+plt.xlim(0, 1000)
 ```
 
 ## Saving results and the `Recipe` system
