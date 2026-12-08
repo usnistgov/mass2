@@ -86,11 +86,12 @@ class PretrigMeanJumpFixStep(RecipeStep):
         # pretrigger means, apply the unwrap algorithm, and then restore the original ordering.
         timeorder = df[orderingfield_name].to_numpy()
         already_in_timeorder = np.all(timeorder[1:] >= timeorder[:-1])
-        if not already_in_timeorder:
+        if already_in_timeorder:
+            ptm2 = np.unwrap(ptm1 % self.period, period=self.period)
+        else:
             sort_idx = timeorder.argsort()
             ptm1 = ptm1[sort_idx]
-        ptm2 = np.unwrap(ptm1 % self.period, period=self.period)
-        if not already_in_timeorder:
+            ptm2 = np.unwrap(ptm1 % self.period, period=self.period)
             # The following is an O(N) algorithm,
             # whereas restore_idx = np.argsort(sort_idx) would work, but it takes O(N log N)
             restore_idx = np.empty_like(sort_idx)

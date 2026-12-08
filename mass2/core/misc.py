@@ -97,7 +97,7 @@ def hist_of_series(series: pl.Series, bin_edges: ArrayLike) -> tuple[NDArray, ND
     return bin_centers, counts
 
 
-def plot_hist_of_series(series: pl.Series, bin_edges: ArrayLike, axis: plt.Axes | None = None, **plotkwarg: dict) -> plt.Axes:
+def plot_hist_of_series(series: pl.Series, bin_edges: ArrayLike, axis: plt.Axes | None = None, **plotkwarg: Any) -> plt.Axes:
     """Plot a histogram of the given Series using the given bin edges on the given axis (or a new one if None)."""
     if axis is None:
         plt.figure()
@@ -112,7 +112,7 @@ def plot_hist_of_series(series: pl.Series, bin_edges: ArrayLike, axis: plt.Axes 
     return axis
 
 
-def plot_a_vs_b_series(a: pl.Series, b: pl.Series, axis: plt.Axes | None = None, **plotkwarg: dict) -> None:
+def plot_a_vs_b_series(a: pl.Series, b: pl.Series, axis: plt.Axes | None = None, **plotkwarg: Any) -> None:
     """Plot the two given Series as a scatterplot on the given axis (or a new one if None)."""
     if axis is None:
         plt.figure()
@@ -132,6 +132,7 @@ def launch_examples() -> None:
 
     # Execute the command
     print(f"launching marimo edit in {examples_folder_relative}")
+    process: subprocess.Popen[bytes] | None = None
     try:
         # Execute the command and directly forward stdout and stderr
         process = subprocess.Popen(command, stdout=sys.stdout, stderr=sys.stderr)
@@ -139,15 +140,16 @@ def launch_examples() -> None:
 
     except KeyboardInterrupt:
         # Handle cleanup on Ctrl-C
-        try:
-            process.terminate()
-        except OSError:
-            pass
-        process.wait()
+        if process is not None:
+            try:
+                process.terminate()
+            except OSError:
+                pass
+            process.wait()
         sys.exit(1)
 
     # Check if the command was successful
-    if process.returncode != 0:
+    if process is not None and process.returncode != 0:
         sys.exit(process.returncode)
 
 
@@ -187,20 +189,10 @@ def concat_dfs_with_concat_state(df1: pl.DataFrame, df2: pl.DataFrame, concat_st
 
 
 def extract_column_names_from_polars_expr(expr: pl.Expr) -> list[str]:
-    """Recursively extract all column names from a Polars expression."""
-    names = set()
-    if hasattr(expr, "meta"):
-        meta = expr.meta
-        if hasattr(meta, "root_names"):
-            # For polars >=0.19.0
-            names.update(meta.root_names())
-        elif hasattr(meta, "output_name"):
-            # For older polars
-            names.add(meta.output_name())
-        if hasattr(meta, "inputs"):
-            for subexpr in meta.inputs():
-                names.update(extract_column_names_from_polars_expr(subexpr))
-    return list(names)
+    """Return all root column names referenced by a Polars expression."""
+    # We reimplemented this because expr.meta.root_names() is not available in older versions of polars.
+    # This function should be equivalent to that method, but we leave it here to minimize changes.
+    return expr.meta.root_names()
 
 
 def alwaysTrue() -> pl.Expr:
@@ -358,10 +350,14 @@ class PulseDataFromNumpy(PulseDataFramer):
 def concat_pulseframers(framers: Iterable["PulseDataFramer | None"]) -> "PulseDataFramer | None":
     """Combine a sequence of per-source PulseDataFramers into one that serves their raw pulses end-to-end,
     in order. Returns None if any input is None, since raw pulses for that part would then be unavailable."""
-    parts = list(framers)
-    if any(p is None for p in parts):
-        return None
-    if len(parts) == 1:
-        return parts[0]
-    parts = [q for p in parts for q in (p.parts if isinstance(p, ConcatPulseDataFramer) else (p,))]
-    return ConcatPulseDataFramer(tuple(parts))  # type: ignore[arg-type]
+    non_none: list[PulseDataFramer] = []
+    for p in framers:
+        if p is None:
+            return None
+        non_none.append(p)
+
+    if len(non_none) == 1:
+        return non_none[0]
+
+    flattened: list[PulseDataFramer] = [q for p in non_none for q in (p.parts if isinstance(p, ConcatPulseDataFramer) else (p,))]
+    return ConcatPulseDataFramer(tuple(flattened))

@@ -22,9 +22,10 @@ def recordDtype(offVersion: str, nBasis: int, descriptive_coefs_names: bool = Tr
     For True, the names will be `derivLike`, `pulseLike`, and if nBasis>3, also `extraCoefs`
     For False, they will all have the single name `coefs`. False is to make implementing recordXY and other
     methods that want access to all coefs simultaneously easier"""
+    dt_list: list[tuple[str, type] | tuple[str, type, int]] = []
     if offVersion in {"0.1.0", "0.2.0"}:
         # start of the dtype is identical for all cases
-        dt_list: list[tuple[str, type] | tuple[str, type, int]] = [
+        dt_list = [
             ("recordSamples", np.int32),
             ("recordPreSamples", np.int32),
             ("framecount", np.int64),

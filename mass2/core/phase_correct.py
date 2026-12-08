@@ -164,7 +164,7 @@ def phase_correct(
                 x[nonempty],
                 y[nonempty],
                 w=w[nonempty] * (12**-0.5),
-                k=spline_order,  # type: ignore[arg-type]
+                k=spline_order,
             )
             phase_uniformifier_x = crazy_spline.get_knots()
             phase_uniformifier_y = crazy_spline(phase_uniformifier_x)
@@ -269,6 +269,8 @@ def _phasecorr_find_alignment(  # noqa: PLR0914
 
     NBINS = 200
     hists = np.zeros((nf, NBINS), dtype=float)
+    ph_lo, ph_hi = float(phrange[0]), float(phrange[1])
+    b = np.linspace(ph_lo, ph_hi, NBINS + 1)
     for i, P in enumerate(Pctrs):
         use = Pbin == i
         c, b = np.histogram(pulse_heights[use], NBINS, range=tuple(phrange.astype(float)))

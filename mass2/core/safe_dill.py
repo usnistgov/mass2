@@ -19,7 +19,7 @@ import dill
 try:
     from platformdirs import user_config_path
 except ImportError:
-    user_config_path = None  # type: ignore[assignment]
+    user_config_path = None
 
 _MAGIC_HEADER = b"MASS2DL\x01"
 _DIGEST_SIZE = 32  # SHA-256 produces 32 raw bytes

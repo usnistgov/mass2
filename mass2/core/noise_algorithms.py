@@ -31,7 +31,7 @@ from ..mathstat.toeplitz import levinson_durbin
 if sys.version_info >= (3, 14):
     from uuid import uuid7
 else:
-    from uuid6 import uuid7
+    from uuid6 import uuid7  # ty: ignore[import-not-found]
 
 
 def calc_discontinuous_autocorrelation(data: ArrayLike, max_excursion: float = 1000) -> NDArray:

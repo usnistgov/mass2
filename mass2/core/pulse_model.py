@@ -181,7 +181,7 @@ class PulseModel:
                 labels += [f"svd{i}"]
         return labels
 
-    def plot(self, fig1: plt.Axes | None = None, fig2: plt.Axes | None = None) -> None:
+    def plot(self, fig1: plt.Figure | None = None, fig2: plt.Figure | None = None) -> None:
         """Plot a pulse model"""
         # plots information about a pulse model
         # fig1 and fig2 are optional matplotlib.pyplot (plt) figures if you need to embed the plots.

@@ -258,6 +258,7 @@ def ljh_append_traces(src_name: str, dest_name: str, pulses: range | None = None
         raise ValueError(f"Can't append LJH version {src.ljh_version} records onto version {dest.ljh_version} file '{dest_name}'")
     if pulses is None:
         pulses = range(src.npulses)
+    relative_usec = src.datatimes_raw
     if copy_records:
         relative_usec = src.datatimes_raw - round(dest.header["Timestamp offset (s)"] * 1e6)
         relative_ms = relative_usec[list(pulses)] // 1000
@@ -265,14 +266,15 @@ def ljh_append_traces(src_name: str, dest_name: str, pulses: range | None = None
             raise ValueError(f"Records of '{src_name}' fall outside the time range '{dest_name}' can represent")
     os.truncate(dest_name, dest.header_size + dest.npulses * dest.pulse_size_bytes)
     with open(dest_name, "ab") as dest_fp:
-        for i in pulses:
-            if copy_records:
+        if copy_records:
+            for i in pulses:
                 record = src._mmap[i].copy()
                 record["internal_ms"] = relative_usec[i] // 1000
                 if "internal_us" in record.dtype.names:
                     record["internal_us"] = (relative_usec[i] % 1000) // 4
                 dest_fp.write(record.tobytes())
-            else:
+        else:
+            for i in pulses:
                 helper_write_pulse(dest_fp, src, i)
 
 

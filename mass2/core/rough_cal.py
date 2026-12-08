@@ -8,12 +8,12 @@ from numpy.typing import NDArray, ArrayLike
 from dataclasses import dataclass
 import dataclasses
 import numpy as np
-import pylab as plt  # type: ignore
+import pylab as plt
 import polars as pl
 from matplotlib.axes._axes import Axes
 from numpy import float32, ndarray
 from numpy.polynomial import Polynomial
-from scipy.optimize._optimize import OptimizeResult  # type: ignore
+from scipy.optimize._optimize import OptimizeResult
 import scipy as sp
 import itertools
 
@@ -789,26 +789,28 @@ class RoughCalibrationStep(RecipeStep):
         """Return a copy of this step with debug information removed."""
         return dataclasses.replace(self, pfresult=None)
 
-    def dbg_plot(self, df_after: pl.DataFrame, **kwargs: Any) -> None:
+    def dbg_plot(self, df_after: pl.DataFrame, **kwargs: Any) -> plt.Axes:
         """Create diagnostic plots of the rough calibration step."""
         if self.success:
-            self.dbg_plot_success(df_after, **kwargs)
+            return self.dbg_plot_success(df_after, **kwargs)
         else:
-            self.dbg_plot_failure(df_after, **kwargs)
+            return self.dbg_plot_failure(df_after, **kwargs)
 
-    def dbg_plot_success(self, df: pl.DataFrame, **kwargs: Any) -> None:
+    def dbg_plot_success(self, df: pl.DataFrame, **kwargs: Any) -> plt.Axes:
         """Create diagnostic plots of the rough calibration step, if it succeeded."""
         _, axs = plt.subplots(2, 1, figsize=(11, 6))
         if self.assignment_result:
             self.assignment_result.plot(ax=axs[0])
         if self.pfresult:
             self.pfresult.plot(self.assignment_result, ax=axs[1])
+        return axs
 
-    def dbg_plot_failure(self, df: pl.DataFrame, **kwargs: None) -> None:
+    def dbg_plot_failure(self, df: pl.DataFrame, **kwargs: None) -> plt.Axes:
         """Create diagnostic plots of the rough calibration step, if it failed."""
         _, axs = plt.subplots(2, 1, figsize=(11, 6))
         if self.pfresult:
             self.pfresult.plot(self.assignment_result, ax=axs[1])
+        return axs
 
     def energy2ph(self, energy: ArrayLike) -> NDArray | float:
         """Convert energy to pulse height using the fitted gain curve."""
@@ -1087,7 +1089,7 @@ def learn_stepwise_cal(
         if iteration > 0:
             peaks = cal.energy2ph(peaks)
         for pk, energy, name in zip(peaks, energies, linenames):
-            calmaker = calmaker.add_cal_point(pk, energy, name)
+            calmaker = calmaker.add_cal_point(float(pk), energy, name)
         cal = calmaker.make_calibration_gain(approximate=False)
         e = cal(uncalibrated)
         dedp = float(cal.ph2dedph(med_uncal)[0])
