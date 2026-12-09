@@ -95,3 +95,21 @@ def test_map_channels_allow_throw(use_multiprocessing):
             use_multiprocessing=use_multiprocessing,
             max_workers=2,
         )
+
+
+def _interrupt_channel(ch: Channel) -> Channel:
+    raise KeyboardInterrupt("interrupted during channel processing")
+
+
+@pytest.mark.parametrize("use_multiprocessing", [False, True])
+def test_map_channels_keyboard_interrupt_not_swallowed(use_multiprocessing):
+    chs = _make_channels((1, 2))
+
+    with pytest.raises(KeyboardInterrupt, match="interrupted during channel processing"):
+        map_channels(
+            chs,
+            _interrupt_channel,
+            allow_throw=False,
+            use_multiprocessing=use_multiprocessing,
+            max_workers=2,
+        )
