@@ -23,6 +23,8 @@ import platform
 import warnings
 from pathlib import Path
 from zipfile import ZipFile
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from rich.progress import Progress, TaskID
 
 import mass2
 from .channel import Channel, ChannelHeader, BadChannel, ExtTriggerControl
@@ -385,28 +387,24 @@ class Channels:
         axis.set_title("Noise autocorrelation")
         plot_zoomable()
 
-    def map(self, f: Callable, allow_throw: bool = False) -> "Channels":
-        """Map function `f` over all channels, returning a new Channels object containing the new Channel objects."""
-        new_channels = {}
-        new_bad_channels = {}
-        for key, channel in self.channels.items():
-            try:
-                new_channels[key] = f(channel)
-            except KeyboardInterrupt as kint:
-                raise kint
-            except Exception as ex:
-                error_type: type = type(ex)
-                error_message: str = str(ex)
-                backtrace: str = traceback.format_exc()
-                if allow_throw:
-                    raise
-                print(f"{key=} {channel=} failed the step {f}")
-                print(f"{error_type=}")
-                print(f"{error_message=}")
-                new_bad_channels[key] = channel.as_bad(error_type, error_message, backtrace)
-        new_bad_channels = mass2.misc.merge_dicts_ordered_by_keys(self.bad_channels, new_bad_channels)
-
-        return Channels(new_channels, self.description, bad_channels=new_bad_channels)
+    def map(
+        self,
+        f: Callable[["Channel"], "Channel"],
+        allow_throw: bool = False,
+        *,
+        use_multiprocessing: bool = False,
+        max_workers: int | None = None,
+        description: str = "Analyzing channels",
+    ) -> "Channels":
+        """Map function `f` over all channels, returning a new Channels object."""
+        return map_channels(
+            self,
+            f,
+            allow_throw=allow_throw,
+            use_multiprocessing=use_multiprocessing,
+            max_workers=max_workers,
+            description=description,
+        )
 
     def set_bad(self, ch_num: int, msg: str, require_ch_num_exists: bool = True) -> "Channels":
         """Return a copy of this Channels object with the given channel number marked as bad."""
@@ -1091,3 +1089,93 @@ class Channels:
                 restored_bad_channels[ch_num] = dataclasses.replace(badch, ch=ch)
 
             return dataclasses.replace(data, channels=restored_channels, bad_channels=restored_bad_channels)
+
+
+def _record_failure(
+    failed: dict[int, BadChannel],
+    f: Callable[["Channel"], "Channel"],
+    key: int,
+    channel: "Channel",
+    ex: Exception,
+) -> None:
+    error_type: type = type(ex)
+    error_message: str = str(ex)
+    backtrace: str = traceback.format_exc()
+    print(f"{key=} {channel=} failed the step {f}")
+    print(f"{error_type=}")
+    print(f"{error_message=}")
+    failed[key] = channel.as_bad(error_type, error_message, backtrace)
+
+
+def _run_channel_map(
+    items: list[tuple[int, "Channel"]],
+    f: Callable[["Channel"], "Channel"],
+    *,
+    allow_throw: bool,
+    use_multiprocessing: bool,
+    max_workers: int | None,
+    progress: Progress,
+    task: TaskID,
+) -> tuple[dict[int, "Channel"], dict[int, BadChannel]]:
+    succeeded: dict[int, Channel] = {}
+    failed: dict[int, BadChannel] = {}
+
+    if not use_multiprocessing or len(items) <= 1:
+        for key, channel in items:
+            try:
+                succeeded[key] = f(channel)
+            except KeyboardInterrupt:
+                raise
+            except Exception as ex:
+                if allow_throw:
+                    raise
+                _record_failure(failed, f, key, channel, ex)
+            finally:
+                progress.advance(task)
+        return succeeded, failed
+
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        future_to_item = {executor.submit(f, channel): (key, channel) for key, channel in items}
+        for future in as_completed(future_to_item):
+            key, channel = future_to_item[future]
+            try:
+                succeeded[key] = future.result()
+            except KeyboardInterrupt:
+                raise
+            except Exception as ex:
+                if allow_throw:
+                    raise
+                _record_failure(failed, f, key, channel, ex)
+            finally:
+                progress.advance(task)
+
+    return succeeded, failed
+
+
+def map_channels(
+    channels_obj: "Channels",
+    f: Callable[["Channel"], "Channel"],
+    *,
+    allow_throw: bool = False,
+    use_multiprocessing: bool = True,
+    max_workers: int | None = None,
+    description: str = "Analyzing channels",
+) -> "Channels":
+    """Apply `f` to each Channel in `channels_obj`, optionally using multiprocessing."""
+    items = list(channels_obj.channels.items())
+
+    with Progress() as progress:
+        task = progress.add_task(f"[cyan]{description}...", total=len(items))
+        succeeded, failed = _run_channel_map(
+            items,
+            f,
+            allow_throw=allow_throw,
+            use_multiprocessing=use_multiprocessing,
+            max_workers=max_workers,
+            progress=progress,
+            task=task,
+        )
+
+    new_channels = {key: succeeded[key] for key, _ in items if key in succeeded}
+    new_bad_channels = mass2.misc.merge_dicts_ordered_by_keys(channels_obj.bad_channels, failed)
+    return Channels(new_channels, channels_obj.description, bad_channels=new_bad_channels)
