@@ -31,7 +31,7 @@ from .channel import Channel, ChannelHeader, BadChannel, ExtTriggerControl
 from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
 from .recipe import Recipe
-from .misc import plot_zoomable
+from .misc import plot_zoomable, PulseDataFramer
 from .noise_algorithms import NoiseModel, load_cached_noise_analysis
 from .noise_channel import compute_and_cache_noise_analysis
 from . import ljhutil
@@ -389,7 +389,7 @@ class Channels:
 
     def map(
         self,
-        f: Callable[["Channel"], "Channel"],
+        f: Callable[[Channel], Channel],
         allow_throw: bool = False,
         *,
         use_multiprocessing: bool = False,
@@ -1093,9 +1093,9 @@ class Channels:
 
 def _record_failure(
     failed: dict[int, BadChannel],
-    f: Callable[["Channel"], "Channel"],
+    f: Callable[[Channel], Channel],
     key: int,
-    channel: "Channel",
+    channel: Channel,
     ex: Exception,
 ) -> None:
     error_type: type = type(ex)
@@ -1107,13 +1107,25 @@ def _record_failure(
     failed[key] = channel.as_bad(error_type, error_message, backtrace)
 
 
+def _run_in_worker(
+    channel: Channel,
+    f: Callable[[Channel], Channel],
+    recreate_framer: Callable[[], "PulseDataFramer"] | None,
+) -> Channel:
+    """Restore `pulseframer` in the worker process (if needed) before running `f`."""
+    if channel.pulseframer is None and recreate_framer is not None:
+        framer = recreate_framer()
+        channel = dataclasses.replace(channel, pulseframer=framer)
+    return f(channel)
+
+
 def _iter_channel_results(
-    items: list[tuple[int, "Channel"]],
-    f: Callable[["Channel"], "Channel"],
+    items: list[tuple[int, Channel]],
+    f: Callable[[Channel], Channel],
     *,
     use_multiprocessing: bool,
     max_workers: int | None,
-) -> Iterator[tuple[int, "Channel", Callable[[], "Channel"]]]:
+) -> Iterator[tuple[int, Channel, Callable[[], Channel]]]:
     """Yield `(key, channel, result_fn)` in completion order for both modes."""
     if not use_multiprocessing or len(items) <= 1:
         for key, channel in items:
@@ -1122,24 +1134,26 @@ def _iter_channel_results(
         return
 
     with ProcessPoolExecutor(max_workers=max_workers) as executor:
-        future_to_item: dict[Future[Channel], tuple[int, Channel]] = {
-            executor.submit(f, channel): (key, channel) for key, channel in items
-        }
+        future_to_item: dict[Future[Channel], tuple[int, Channel]] = {}
+        for key, channel in items:
+            recreate_framer = channel.pulseframer.recreate_for_worker if channel.pulseframer is not None else None
+            future = executor.submit(_run_in_worker, channel, f, recreate_framer)
+            future_to_item[future] = (key, channel)
         for future in as_completed(future_to_item):
             key, channel = future_to_item[future]
             yield key, channel, future.result
 
 
 def _run_channel_map(
-    items: list[tuple[int, "Channel"]],
-    f: Callable[["Channel"], "Channel"],
+    items: list[tuple[int, Channel]],
+    f: Callable[[Channel], Channel],
     *,
     allow_throw: bool,
     use_multiprocessing: bool,
     max_workers: int | None,
     progress: Progress,
     task: TaskID,
-) -> tuple[dict[int, "Channel"], dict[int, BadChannel]]:
+) -> tuple[dict[int, Channel], dict[int, BadChannel]]:
     succeeded: dict[int, Channel] = {}
     failed: dict[int, BadChannel] = {}
 
@@ -1165,7 +1179,7 @@ def _run_channel_map(
 
 def map_channels(
     channels_obj: "Channels",
-    f: Callable[["Channel"], "Channel"],
+    f: Callable[[Channel], Channel],
     *,
     allow_throw: bool = False,
     use_multiprocessing: bool = True,
@@ -1187,6 +1201,14 @@ def map_channels(
             task=task,
         )
 
-    new_channels = {key: succeeded[key] for key, _ in items if key in succeeded}
+    new_channels: dict[int, Channel] = {}
+    for key, orig_ch in items:
+        if key not in succeeded:
+            continue
+        mapped_ch = succeeded[key]
+        if orig_ch.pulseframer is not None:
+            mapped_ch = dataclasses.replace(mapped_ch, pulseframer=orig_ch.pulseframer)
+        new_channels[key] = mapped_ch
+
     new_bad_channels = mass2.misc.merge_dicts_ordered_by_keys(channels_obj.bad_channels, failed)
     return Channels(new_channels, channels_obj.description, bad_channels=new_bad_channels)

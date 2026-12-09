@@ -188,6 +188,11 @@ class LJHFile(PulseDataFramer):
         """The size in bytes of each binary pulse record (including the timestamps)"""
         return self.dtype.itemsize
 
+    def recreate_for_worker(self) -> "LJHFile":
+        """Return a live instance suitable for use in a spawned worker process."""
+        # File-backed PulseDataFramers that use memory-mapped files must re-open the file in the worker process.
+        return self.reopen_binary()
+
     def reopen_binary(self, max_pulses: int | None = None) -> "LJHFile":
         """Reopen the underlying binary section of the LJH file, in case its size has changed,
         without re-reading the LJH header section.
