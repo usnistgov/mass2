@@ -35,6 +35,7 @@ Rewritten with Numba Jan 23, 2025
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from numba import njit
+from typing import Literal, overload
 
 
 def bisquare_weighted_mean(x: ArrayLike, k: float, center: float | None = None, tol: float | None = None) -> float:
@@ -147,8 +148,29 @@ def median_abs_dev(x: ArrayLike, normalize: bool = False) -> float:
     return mad
 
 
+@overload
 def shorth_range(
-    x: ArrayLike, normalize: bool = False, sort_inplace: bool = False, location: bool = False
+    x: ArrayLike,
+    normalize: bool = False,
+    sort_inplace: bool = False,
+    location: Literal[False] = False,
+) -> float: ...
+
+
+@overload
+def shorth_range(
+    x: ArrayLike,
+    normalize: bool = False,
+    sort_inplace: bool = False,
+    location: Literal[True] = ...,
+) -> tuple[float, float, float]: ...
+
+
+def shorth_range(
+    x: ArrayLike,
+    normalize: bool = False,
+    sort_inplace: bool = False,
+    location: bool = False,
 ) -> float | tuple[float, float, float]:
     """Returns the Shortest Half (shorth) Range, a robust estimator of dispersion.
 
@@ -447,7 +469,9 @@ def _Qscale_subroutine(x: np.ndarray, n: int, target_k: int) -> tuple[float, int
 
     # In this loop, we close in on the Q that we seek by doing a bisection search of each row,
     # with left and right representing the smallest and largest column #s still in the running.
-    for counter in range(n + 10):
+    trial_distance = np.inf
+    max_bisections = n + 10
+    for counter in range(max_bisections):
         trial_distance, trial_q_row, trial_q_col = _choose_trial_val(left, right, x, n)
         # In each row i, find the highest index trial_column such that x[tc]-x[i] < trial_distance
         # If such an index is out of the candidate range, then let it be left-1 or right.
@@ -506,4 +530,4 @@ def _Qscale_subroutine(x: np.ndarray, n: int, target_k: int) -> tuple[float, int
                 left[i] = max(trial_column[i] + 1, i + 1 + _count_row_below(x, i, trial_distance, True))
             left[trial_q_row] = trial_column[trial_q_row] + 2
 
-    return trial_distance, counter
+    return trial_distance, max_bisections

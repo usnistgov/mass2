@@ -70,11 +70,14 @@ def _summarize_data(  # noqa: PLR0914
         pulse = rawdata[j, :]
         pretrig_sum = 0.0
         pretrig_rms_sum = 0.0
+        ptm = 0.0
+        ptrms = 0.0
         pulse_sum = 0.0
         pulse_rms_sum = 0.0
         promptness_sum = 0.0
         peak_value = pulse[0]
         peak_index = 0
+        low_idx = -1
         min_value = pulse[0]
         s_prompt = nPresamples + 2
         e_prompt = nPresamples + 8

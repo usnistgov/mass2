@@ -309,7 +309,7 @@ class TestMnKA_fitter:
     ):
         bin_edges = np.arange(5850, 5950, 0.5)
         # generate random x-ray pulse energies following MnKAlpha distribution
-        line = mass2.calibration.fluorescence_lines.MnKAlpha
+        line = mass2.calibration.fluorescence_lines.spectra["MnKAlpha"]
         model = line.model(has_tails=vary_tail)
 
         values = line.rvs(size=n, instrument_gaussian_fwhm=0, rng=self.rng)
@@ -338,6 +338,7 @@ class TestMnKA_fitter:
 
         result = model.fit(counts, bin_centers=bin_centers, params=params)
         if expect_good_redchi:
+            assert result.redchi is not None, "redcued chi squared should be defined for good fit"
             assert result.redchi < 1.5, "redcued chi squared too high for good fit"
             assert result.redchi > 0.5, "reducec chi squared too low for good fit"
         expect = {
@@ -373,7 +374,7 @@ class TestMnKA_fitter:
 
 def test_MnKA_float32():
     """See issue 193: if the energies are float32, then the fit shouldn't be flummoxed."""
-    line = mass2.calibration.fluorescence_lines.MnKAlpha
+    line = mass2.calibration.fluorescence_lines.spectra["MnKAlpha"]
     model = line.model()
     N = 100000
     rng = np.random.default_rng(238)
@@ -381,7 +382,7 @@ def test_MnKA_float32():
     e32 = np.asarray(energies, dtype=np.float32)
 
     # bin_edges will be float32 b/c e32 is.
-    sim, bin_edges = np.histogram(e32, 120, [5865, 5925])
+    sim, bin_edges = np.histogram(e32, 120, (5865, 5925))
     binsize = bin_edges[1] - bin_edges[0]
     bctr = bin_edges[:-1] + 0.5 * binsize
     params = model.guess(sim, bin_centers=bctr, dph_de=1)
@@ -392,14 +393,14 @@ def test_MnKA_float32():
 
 def test_MnKA_narrowbins():
     """See issue 194: if dPH/dE >> 1, we should not automatically trigger the too-narrow-bins warning."""
-    line = mass2.calibration.fluorescence_lines.MnKAlpha
+    line = mass2.calibration.fluorescence_lines.spectra["MnKAlpha"]
     model = line.model()
     N = 10000
     rng = np.random.default_rng(238)
     energies = line.rvs(size=N, instrument_gaussian_fwhm=4.0, rng=rng)  # draw from the distribution
 
     for SCALE in (0.1, 1, 10.0):
-        sim, bin_edges = np.histogram(energies * SCALE, 60, [5865 * SCALE, 5925 * SCALE])
+        sim, bin_edges = np.histogram(energies * SCALE, 60, (5865 * SCALE, 5925 * SCALE))
         binsize = bin_edges[1] - bin_edges[0]
         bctr = bin_edges[:-1] + 0.5 * binsize
         params = model.guess(sim, bin_centers=bctr, dph_de=1)
@@ -419,7 +420,7 @@ def test_integral_parameter():
     bg = rng.uniform(5850, 5950, 100 * bgperev)
     samples = np.hstack((bg, sig))
     for nbins in (100, 200, 300):
-        s, b = np.histogram(samples, nbins, [5850, 5950])
+        s, b = np.histogram(samples, nbins, (5850, 5950))
         e = b[:-1] + 0.5 * (b[1] - b[0])
 
         model = line.model()
@@ -505,7 +506,7 @@ class Test_Composites_lmfit:
         params1_noprefix = model1_noprefix.guess(self.counts1, bin_centers=self.bin_centers, dph_de=1)
         params1_noprefix["dph_de"].set(value=1.0, vary=False)
         result1_noprefix = model1_noprefix.fit(self.counts1, params=params1_noprefix, bin_centers=self.bin_centers)
-        for iComp in result1_noprefix.components:
+        for iComp in result1_noprefix.components:  # ty: ignore[missing-attribute]
             assert len(iComp.prefix) == 0
         result1_noprefix._validate_bins_per_fwhm(minimum_bins_per_fwhm=3)
 
@@ -537,7 +538,7 @@ class Test_Composites_lmfit:
         compositeParams.add(name="ampRatio", value=0.5, vary=False)
         compositeParams[f"{prefix1}integral"].expr = f"{prefix2}integral * ampRatio"
         compositeResult = compositeModel.fit(self.counts, params=compositeParams, bin_centers=self.bin_centers)
-        resultComponentPrefixes = [iComp.prefix for iComp in compositeResult.components]
+        resultComponentPrefixes = [iComp.prefix for iComp in compositeResult.components]  # ty: ignore[missing-attribute]
         assert np.logical_and(prefix1 in resultComponentPrefixes, prefix2 in resultComponentPrefixes)
         compositeResult._validate_bins_per_fwhm(minimum_bins_per_fwhm=3)
 

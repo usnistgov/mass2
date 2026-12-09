@@ -9,8 +9,9 @@ import shutil
 import re
 import struct
 import numpy as np
-from typing import BinaryIO
 import pathlib
+from collections.abc import Collection
+from typing import BinaryIO
 from packaging.version import Version
 
 from .ljhfiles import LJHFile
@@ -47,13 +48,13 @@ def find_ljh_files(
     folder: str | pathlib.Path,
     ext: str = ".ljh",
     search_subdirectories: bool = False,
-    exclude_ch_nums: list[int] = [],
-    include_ch_nums: list[int] | None = None,
+    exclude_ch_nums: Collection[int] = [],
+    include_ch_nums: Collection[int] | None = None,
 ) -> list[str]:
     """Finds all files of a specific file extension in the given folder and (optionally) its subfolders.
 
-    An optional list of channel numbers can be excluded from the results. Also optionally, the results
-    can be restricted only to a specific list of channel numbers.
+    An optional Collection of channel numbers can be excluded from the results. Also optionally, the results
+    can be restricted only to a specific Collection of channel numbers.
 
     Parameters
     ----------
@@ -63,10 +64,10 @@ def find_ljh_files(
         The filename extension to search for, by default ".ljh"
     search_subdirectories : bool, optional
         Whether to search the subdirectories of `folder` recursively, by default False
-    exclude_ch_nums : list[int], optional
-        List of channel numbers to exclude from the results, by default []
-    include_ch_nums : list[int] | None, optional
-        If not None, then a list of channel # such that results are excluded if they don't appear in the list, by default None
+    exclude_ch_nums : Collection[int], optional
+        Collection of channel numbers to exclude from the results, by default []
+    include_ch_nums : Collection[int] | None, optional
+        If not None, then a Collection of channel # such that results are excluded if they don't appear in it, by default None
 
     Returns
     -------
@@ -258,6 +259,7 @@ def ljh_append_traces(src_name: str, dest_name: str, pulses: range | None = None
         raise ValueError(f"Can't append LJH version {src.ljh_version} records onto version {dest.ljh_version} file '{dest_name}'")
     if pulses is None:
         pulses = range(src.npulses)
+    relative_usec = src.datatimes_raw
     if copy_records:
         relative_usec = src.datatimes_raw - round(dest.header["Timestamp offset (s)"] * 1e6)
         relative_ms = relative_usec[list(pulses)] // 1000
@@ -265,14 +267,15 @@ def ljh_append_traces(src_name: str, dest_name: str, pulses: range | None = None
             raise ValueError(f"Records of '{src_name}' fall outside the time range '{dest_name}' can represent")
     os.truncate(dest_name, dest.header_size + dest.npulses * dest.pulse_size_bytes)
     with open(dest_name, "ab") as dest_fp:
-        for i in pulses:
-            if copy_records:
+        if copy_records:
+            for i in pulses:
                 record = src._mmap[i].copy()
                 record["internal_ms"] = relative_usec[i] // 1000
                 if "internal_us" in record.dtype.names:
                     record["internal_us"] = (relative_usec[i] % 1000) // 4
                 dest_fp.write(record.tobytes())
-            else:
+        else:
+            for i in pulses:
                 helper_write_pulse(dest_fp, src, i)
 
 

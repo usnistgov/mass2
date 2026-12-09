@@ -119,12 +119,14 @@ class Filter:
             xraydb.material_mu(m, xray_energies_eV, density=d) * t
             for (m, d, t) in zip(self.material, self.density_g_per_cm3, self.thickness_cm)
         ])
-        individual_transmittance = unp.exp(-optical_depth)
+        exp_fn = getattr(unp, "exp")
+        individual_transmittance = exp_fn(-optical_depth)
         transmittance = np.prod(individual_transmittance, axis=0)
         if self.absorber:
             efficiency = (1.0 - transmittance) * self.fill_fraction
         else:
-            efficiency = (transmittance * self.fill_fraction) + (1.0 - self.fill_fraction)
+            unfilled = ufloat(1.0, 1e-8) - self.fill_fraction
+            efficiency = (transmittance * self.fill_fraction) + unfilled
         if uncertain:
             return efficiency
         else:

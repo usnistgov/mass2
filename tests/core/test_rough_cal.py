@@ -12,7 +12,7 @@ def make_truth_ph(
     e_spurious,
     e_err_scale,
     pfit_gain_truth=np.polynomial.Polynomial([6, -1e-6, -1e-10]),
-) -> None:
+) -> tuple[np.ndarray, np.ndarray]:
     # return peak heights by inverting a quadratic gain curve and adding energy errors
     cba_truth = pfit_gain_truth.convert().coef
     assert len(cba_truth) == 3
@@ -56,7 +56,7 @@ def test_find_optimal_assignment_many() -> None:
     # ph_truth_with_err contains pulseheights of only real peaks, sorted to match the order of e
     # from all peaks (ph) find the one corresponding to energies e
     rng.shuffle(ph)  # in place shuffle
-    result = mass2.core.rough_cal.find_optimal_assignment2(ph, e, map(str, e))
+    result = mass2.core.rough_cal.find_optimal_assignment2(ph, e, list(map(str, e)))
     # test that assigned peaks match known peaks of energy e
     assert np.allclose(result.ph_assigned, ph_truth_with_err, rtol=0.001)
     assert np.allclose([result.ph2energy(result.energy2ph(ee)) for ee in e], e)
@@ -81,7 +81,7 @@ def test_find_optimal_assignment_1() -> None:
     # ph contains pulseheights of both real and spurious with errs
     # ph_truth_with_err contains pulseheights of only real peaks, sorted to match the order of e
     # from all peaks (ph) find the one corresponding to energies e
-    result = mass2.core.rough_cal.find_optimal_assignment2(ph, e, map(str, e))
+    result = mass2.core.rough_cal.find_optimal_assignment2(ph, e, list(map(str, e)))
     # test that assigned peaks match known peaks of energy e
     assert np.allclose(result.ph_assigned, ph_truth_with_err, rtol=0.001)
     assert np.allclose([result.ph2energy(result.energy2ph(ee)) for ee in e], e)
@@ -106,7 +106,7 @@ def test_find_optimal_assignment_2() -> None:
     # ph contains pulseheights of both real and spurious with errs
     # ph_truth_with_err contains pulseheights of only real peaks, sorted to match the order of e
     # from all peaks (ph) find the one corresponding to energies e
-    result = mass2.core.rough_cal.find_optimal_assignment2(ph, e, map(str, e))
+    result = mass2.core.rough_cal.find_optimal_assignment2(ph, e, list(map(str, e)))
     # test that assigned peaks match known peaks of energy e
     assert np.allclose(result.ph_assigned, ph_truth_with_err, rtol=0.001)
     assert np.allclose([result.ph2energy(result.energy2ph(ee)) for ee in e], e)
@@ -119,7 +119,7 @@ def test_find_optimal_assignment_3() -> None:
     # ph contains pulseheights of both real and spurious with errs
     # ph_truth_with_err contains pulseheights of only real peaks, sorted to match the order of e
     # from all peaks (ph) find the one corresponding to energies e
-    result = mass2.core.rough_cal.find_optimal_assignment2(ph, e, map(str, e))
+    result = mass2.core.rough_cal.find_optimal_assignment2(ph, e, list(map(str, e)))
     # test that assigned peaks match known peaks of energy e
     assert np.allclose(result.ph_assigned, ph_truth_with_err, rtol=0.001)
     assert np.allclose([result.ph2energy(result.energy2ph(ee)) for ee in e], e)
@@ -129,7 +129,7 @@ def test_rank_3peak_assignments() -> None:
     e = np.array([1000, 3000, 5000])  # energies of "real" peaks
     e_spurious = [2900, 3700, 4500]  # energies of spurious or fake peaks
     ph, ph_truth_with_err = make_truth_ph(e=e, e_spurious=e_spurious, e_err_scale=10)
-    df3peak, _dfe = mass2.core.rough_cal.rank_3peak_assignments(ph, e, map(str, e))
+    df3peak, _dfe = mass2.core.rough_cal.rank_3peak_assignments(ph, e, list(map(str, e)))
     ph_assigned_top_rank = np.array([df3peak["ph0"][0], df3peak["ph1"][0], df3peak["ph2"][0]])
     assert np.allclose(ph_truth_with_err, ph_assigned_top_rank)
 
@@ -154,7 +154,8 @@ def dummy_channel(npulses=100, seed=4, signal=np.zeros(50, dtype=np.int16), ch_n
     )
     df = pl.DataFrame({"pulse": pulse_traces + noise_traces})
     framer = PulseDataFromNumpy(pulse_traces + noise_traces)
-    ch = mass2.Channel(df, header, npulses=npulses, noise=noise_ch, pulseframer=framer)
+    noise_model = noise_ch.model_noise(n)
+    ch = mass2.Channel(df, header, npulses=npulses, noise=noise_model, pulseframer=framer)
     return ch
 
 
@@ -184,8 +185,11 @@ def test_two_peak_rough_cal_combinatoric() -> None:
 
     ch = mass2.Channel(df, chA.header, npulses=len(df), noise=chA.noise)
     # Try to calibrate with 2 peaks, like with ^153Gd data
-    ch = ch.rough_cal_combinatoric([100, 180], "pulse_average", calibrated_col="energy_pulse_average", ph_smoothing_fwhm=5)
-    assignment = ch.steps[-1].assignment_result
+    ch = ch.rough_cal_combinatoric([100, 180], "pulse_average", calibrated_col="energy_pulse_average", ph_smoothing_fwhm=5)  # ty: ignore[invalid-argument-type]
+    step = ch.steps[-1]
+    assert isinstance(step, mass2.core.rough_cal.RoughCalibrationStep)
+    assignment = step.assignment_result
+    assert assignment is not None
     assert assignment.phzerogain() < 0
     df_good = ch.df.filter(ch.good_expr)
     assert len(df_good) > 0
@@ -205,8 +209,9 @@ def test_rough_cal_drop_debug_keeps_energy2ph() -> None:
     chB = dummy_channel(signal=signal * 2).summarize_pulses()
     df = pl.concat([chA.df, chB.df])
     ch = mass2.Channel(df, chA.header, npulses=len(df), noise=chA.noise)
-    ch = ch.rough_cal_combinatoric([100, 180], "pulse_average", calibrated_col="energy_pulse_average", ph_smoothing_fwhm=5)
+    ch = ch.rough_cal_combinatoric([100, 180], "pulse_average", calibrated_col="energy_pulse_average", ph_smoothing_fwhm=5)  # ty: ignore[invalid-argument-type]
     step = ch.steps[-1]
+    assert isinstance(step, mass2.core.rough_cal.RoughCalibrationStep)
     assert np.isclose(step.drop_debug().energy2ph(150.0), step.energy2ph(150.0))
     assert np.isclose(step.ph2energy(step.drop_debug().energy2ph(150.0)), 150.0)
 

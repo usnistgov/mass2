@@ -64,13 +64,14 @@ def gcss(A: ArrayLike, B: ArrayLike, ncol: int) -> NDArray:  # noqa: PLR0914
     omega = np.zeros((ncol, n), dtype=float)
     v = np.zeros((ncol, r), dtype=float)
 
-    for iter in range(ncol):
+    for iteration in range(ncol):
         # Tentatively choose to eliminate column p, the one with the biggest (f/g) ratio.
         # "Tentative" because we still have to check for numerical problems.
-        p = int(np.where(g > 0, f / np.where(g > 0, g, 1.0), -np.inf).argmax())
+        denom = np.where(g > 0, g, 1.0)
+        p = int(np.argmax(np.where(g > 0, f / denom, -np.inf)))
         delta = AtA[:, p].copy()
         gamma = BtA[:, p].copy()
-        for k in range(iter):
+        for k in range(iteration):
             delta -= omega[k, p] * omega[k]
             gamma -= omega[k, p] * v[k]
 
@@ -107,15 +108,15 @@ def gcss(A: ArrayLike, B: ArrayLike, ncol: int) -> NDArray:  # noqa: PLR0914
         g[p] = np.inf
 
         rescaling = delta[p] ** -0.5
-        omega[iter] = delta * rescaling
-        v[iter] = gamma * rescaling
+        omega[iteration] = delta * rescaling
+        v[iteration] = gamma * rescaling
 
-        Htv = v[iter] @ BtA
-        for rr in range(iter):
-            Htv -= (v[rr] @ v[iter]) * omega[rr]
-        f -= 2 * omega[iter] * Htv
-        f += (v[iter] @ v[iter]) * omega[iter] ** 2
-        g -= omega[iter] ** 2
+        Htv = v[iteration] @ BtA
+        for rr in range(iteration):
+            Htv -= (v[rr] @ v[iteration]) * omega[rr]
+        f -= 2 * omega[iteration] * Htv
+        f += (v[iteration] @ v[iteration]) * omega[iteration] ** 2
+        g -= omega[iteration] ** 2
 
     return np.sort(chosen)
 

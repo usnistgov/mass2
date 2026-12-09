@@ -396,7 +396,7 @@ def test_stepwise_cal_numpy_energies():
     expected = mass2.core.rough_cal.learn_stepwise_cal(ph, plan, fwhm_pulse_height_units=10)
     for t in (np.int64, np.float32):
         e = t(mass2.STANDARD_FEATURES["NiLAlpha1"])
-        cal = mass2.core.rough_cal.learn_stepwise_cal(ph, [(e, None, None)] + plan[1:], fwhm_pulse_height_units=10)
+        cal = mass2.core.rough_cal.learn_stepwise_cal(ph, [(e, None, None)] + plan[1:], fwhm_pulse_height_units=10)  # ty: ignore[invalid-argument-type]
         assert np.allclose(expected.ph, cal.ph, atol=0.5)
 
 

@@ -129,7 +129,7 @@ class SpectralLine:
         if self.reference_amplitude_type == AmplitudeType.VOIGT_PEAK_HEIGHT:
             sigma = self.reference_plot_instrument_gaussian_fwhm / FWHM_OVER_SIGMA
             return np.array([
-                ph / voigt(0, 0, fwhm / 2.0, sigma) for (ph, fwhm) in zip(self.reference_amplitude, self.lorentzian_fwhm)
+                ph / voigt(0, 0, float(fwhm) / 2.0, sigma) for (ph, fwhm) in zip(self.reference_amplitude, self.lorentzian_fwhm)
             ])
         if self.reference_amplitude_type == AmplitudeType.LORENTZIAN_PEAK_HEIGHT:
             return self.reference_amplitude * (0.5 * np.pi * self.lorentzian_fwhm)
@@ -160,7 +160,7 @@ class SpectralLine:
         x = np.asarray(x, dtype=float)
         result = np.zeros_like(x)
         for energy, fwhm, ampl in zip(self.energies, self.lorentzian_fwhm, self.normalized_lorentzian_integral_intensity):
-            result += ampl * voigt(x, energy, hwhm=fwhm * 0.5, sigma=gaussian_sigma)
+            result += ampl * voigt(x, float(energy), hwhm=float(fwhm) * 0.5, sigma=gaussian_sigma)
             # mass2.voigt() is normalized to have unit integrated intensity
         return result
 
@@ -170,7 +170,7 @@ class SpectralLine:
         x = np.asarray(x, dtype=float)
         components = []
         for energy, fwhm, ampl in zip(self.energies, self.lorentzian_fwhm, self.normalized_lorentzian_integral_intensity):
-            components.append(ampl * voigt(x, energy, hwhm=fwhm * 0.5, sigma=gaussian_sigma))
+            components.append(ampl * voigt(x, float(energy), hwhm=float(fwhm) * 0.5, sigma=gaussian_sigma))
         return components
 
     def plot(

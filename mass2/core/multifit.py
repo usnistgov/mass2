@@ -4,9 +4,9 @@ Tools for fitting multiple spectral lines in a single pass.
 
 from dataclasses import dataclass, field
 import dataclasses
-from typing import TypeVar, Any, TYPE_CHECKING
+from typing import TypeVar, Protocol, Any, TYPE_CHECKING
 from numpy.typing import NDArray, ArrayLike
-from collections.abc import Callable
+from collections.abc import Sequence, Callable
 import lmfit
 import copy
 import math
@@ -24,6 +24,14 @@ from .misc import alwaysTrue, PulseDataFramer
 if TYPE_CHECKING:
     from .channel import Channel
 import mass2
+
+
+class _HasEnergy2Ph(Protocol):
+    inputs: Sequence[str]
+    output: Sequence[str]
+
+    def energy2ph(self, energy: Any) -> Any: ...
+
 
 T = TypeVar("T")
 
@@ -86,7 +94,7 @@ class MultiFit:
     default_fit_width: float = 50
     default_bin_size: float = 0.5
     default_use_expr: pl.Expr = field(default_factory=alwaysTrue)
-    default_params_update: dict = field(default_factory=lmfit.Parameters)
+    default_params_update: lmfit.Parameters = field(default_factory=lmfit.Parameters)
     fitspecs: list[FitSpec] = field(default_factory=list)
     results: list | None = None
     max_fractional_shift: float = 0.02
@@ -191,30 +199,29 @@ class MultiFit:
         after applying the Channel's good_expr filter."""
         return self.fit_df(ch.df, col, ch.good_expr)
 
-    def plot_results(self, n_extra_axes: int = 0) -> tuple[plt.Figure, plt.Axes]:
+    def plot_results(self, n_extra_axes: int = 0) -> tuple[plt.Figure, Any]:
         """Plot all the fit results in subplots, with n_extra_axes empty subplots included at the end."""
         assert self.results is not None
         n = len(self.results) + n_extra_axes
         cols = min(3, n)
         rows = math.ceil(n / cols)
-        fig, axes = plt.subplots(rows, cols, figsize=(cols * 4, rows * 4))  # Adjust figure size as needed
+        fig, raw_axes = plt.subplots(rows, cols, figsize=(cols * 4, rows * 4))  # Adjust figure size as needed
 
-        # If there's only one subplot, axes is not a list but a single Axes object.
+        axes_list: list[Any]
         if rows == 1 and cols == 1:
-            axes = [axes]
+            axes_list = [raw_axes]
         elif rows == 1 or cols == 1:
-            axes = axes.flatten()
+            axes_list = list(np.asarray(raw_axes).flatten())
         else:
-            axes = axes.ravel()
+            axes_list = list(np.asarray(raw_axes).ravel())
 
-        for result, ax in zip(self.results, axes):
+        for result, ax in zip(self.results, axes_list):
             result.plotm(ax=ax)
 
-        # Hide any remaining empty subplots
-        for ax in axes[n:]:
+        for ax in axes_list[n:]:
             ax.axis("off")
 
-        return fig, axes
+        return fig, axes_list
 
     def plot_results_and_pfit(self, uncalibrated_name: str, previous_energy2ph: Callable, n_extra_axes: int = 0) -> plt.Axes:
         """Plot all the fit results in subplots, and also plot the gain curve on an extra axis."""
@@ -234,8 +241,8 @@ class MultiFit:
         plt.xlabel(uncalibrated_name)
         plt.ylabel("gain")
         plt.title(f"{rms_residual_energy=:.3f}")
-        for name, x, y in zip(multifit_df["line"], peaks_uncalibrated, gain):
-            ax.annotate(str(name), (x, y))
+        for name, xi, y in zip(multifit_df["line"], peaks_uncalibrated, gain):
+            ax.annotate(str(name), (xi, y))
         return axes
 
     def to_pfit_gain(self, previous_energy2ph: Callable) -> tuple[np.polynomial.Polynomial, float]:
@@ -337,8 +344,9 @@ class MultiFitQuadraticGainStep(RecipeStep):
         use_expr: pl.Expr = pl.lit(True),
     ) -> "MultiFitQuadraticGainStep":
         """Perform a multifit then make a quadratic gain calibration object."""
-        previous_cal_step = ch.steps[previous_cal_step_index]
-        assert hasattr(previous_cal_step, "energy2ph")
+        raw_step = ch.steps[previous_cal_step_index]
+        assert callable(getattr(raw_step, "energy2ph", None))
+        previous_cal_step: _HasEnergy2Ph = raw_step  # ty: ignore[invalid-assignment]
         rough_energy_col = previous_cal_step.output[0]
         uncalibrated_col = previous_cal_step.inputs[0]
 
@@ -410,8 +418,9 @@ class MultiFitMassCalibrationStep(RecipeStep):
     ) -> "MultiFitMassCalibrationStep":
         """multifit then make a mass calibration object with curve_type=Curvetypes.GAIN and approx=False
         TODO: support more options"""
-        previous_cal_step = ch.steps[previous_cal_step_index]
-        assert hasattr(previous_cal_step, "energy2ph")
+        raw_step = ch.steps[previous_cal_step_index]
+        assert callable(getattr(raw_step, "energy2ph", None))
+        previous_cal_step: _HasEnergy2Ph = raw_step  # ty: ignore[invalid-assignment]
         rough_energy_col = previous_cal_step.output[0]
         uncalibrated_col = previous_cal_step.inputs[0]
 

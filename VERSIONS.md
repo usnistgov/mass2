@@ -2,6 +2,9 @@
 
 ## Mass Version 2 (2025-present)
 
+**2.1.6** December 8, 2026-
+* Change static type checker from `mypy` to `ty` (issue 210).
+
 **2.1.5** December 7, 2026
 * Connect a `mass2.Channel` with a `NoiseModel`, not a `NoiseChannel`. The latter can yield
   a model by calling their `.model_noise()` method.

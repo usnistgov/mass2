@@ -2,22 +2,24 @@
 Data structures and methods for handling a single microcalorimeter channel's pulse data and metadata.
 """
 
-from dataclasses import dataclass, field, replace
 import dataclasses
-from typing import Any, TypeAlias
-from numpy.typing import ArrayLike, NDArray
-from collections.abc import Callable, Iterable, Collection, Sequence
 import os
 import lmfit
 import polars as pl
-from polars.datatypes import Datetime
 import pylab as plt
-from matplotlib.colors import Colormap
-from matplotlib.backend_bases import MouseEvent
 import marimo as mo
 import numpy as np
 import time
+
+from dataclasses import dataclass, field, replace
+from collections.abc import Callable, Iterable, Collection, Sequence
+from functools import reduce
 from pathlib import Path
+from matplotlib.colors import Colormap
+from matplotlib.backend_bases import MouseEvent
+from numpy.typing import ArrayLike, NDArray
+from polars.datatypes import Datetime
+from typing import Any, TypeAlias
 
 import tzlocal
 
@@ -478,8 +480,11 @@ class Channel:
                 # TODO: this only works if the first line object has the pulse we want.
                 line, pnum = lines_pnums[0]
                 x, y = line.get_data()
-                annotation.xy = (x[points[0]], y[points[0]])
-                text2 = " ".join([str(pnum[int(n)]) for n in points])
+                idx = int(points[0])
+                x_arr = np.asarray(x)
+                y_arr = np.asarray(y)
+                annotation.xy = (float(x_arr.item(idx)), float(y_arr.item(idx)))
+                text2 = " ".join([str(pnum[idx]) for n in points])
                 if len(points) > 1:
                     text = f"Pulses [{text2}]"
                 else:
@@ -956,13 +961,13 @@ class Channel:
             df = self.df.lazy().select(pl.exclude("pulse")).filter(self.good_expr).collect()
         else:
             df = self.df
-        for i, (col, nsigma) in enumerate(col_nsigma_pairs):
-            max_for_col = misc.outlier_resistant_nsigma_above_mid(df[col].to_numpy(), nsigma=nsigma)
-            this_iter_good_expr = pl.col(col).is_between(0, max_for_col)
-            if i == 0:
-                good_expr = this_iter_good_expr
-            else:
-                good_expr = good_expr.and_(this_iter_good_expr)
+
+        exprs = [
+            pl.col(col).is_between(0, misc.outlier_resistant_nsigma_above_mid(df[col].to_numpy(), nsigma=nsigma))
+            for col, nsigma in col_nsigma_pairs
+        ]
+        assert exprs, "col_nsigma_pairs must not be empty"
+        good_expr: pl.Expr = reduce(lambda a, b: a.and_(b), exprs)
         return self.with_good_expr(good_expr, replace)
 
     def with_good_expr_nsigma_range_outlier_resistant(
@@ -975,13 +980,13 @@ class Channel:
             df = self.df.lazy().select(pl.exclude("pulse")).filter(self.good_expr).collect()
         else:
             df = self.df
-        for i, (col, nsigma) in enumerate(col_nsigma_pairs):
-            min_for_col, max_for_col = misc.outlier_resistant_nsigma_range_from_mid(df[col].to_numpy(), nsigma=nsigma)
-            this_iter_good_expr = pl.col(col).is_between(min_for_col, max_for_col)
-            if i == 0:
-                good_expr = this_iter_good_expr
-            else:
-                good_expr = good_expr.and_(this_iter_good_expr)
+
+        exprs = [
+            pl.col(col).is_between(0, misc.outlier_resistant_nsigma_above_mid(df[col].to_numpy(), nsigma=nsigma))
+            for col, nsigma in col_nsigma_pairs
+        ]
+        assert exprs, "col_nsigma_pairs must not be empty"
+        good_expr: pl.Expr = reduce(lambda a, b: a.and_(b), exprs)
         return self.with_good_expr(good_expr, replace)
 
     def typical_peak_ind(self, col: str = "pulse") -> int:
@@ -1946,7 +1951,8 @@ class Channel:
             contents, _, _ = plt.hist(y, 200, range=limits, log=log, histtype="stepfilled", fc=color, alpha=0.5)
             if log:
                 plt.ylim(ymin=np.min(contents))
-        print(f"Plotting {len(y)} out of {self.npulses} data points")
+            if i == 0:
+                print(f"Plotting {len(y)} out of {self.npulses} data points")
 
     def fit_pulse(self, index: int = 0, col: str = "pulse", verbose: bool = True) -> LineModelResult:
         """Fit a single pulse to a 2-exponential-with-tail model, returning the fit result."""

@@ -320,8 +320,8 @@ def plot_line_uncertainties() -> None:
             plt.xlabel("Line energy (eV)")
         if i % NX == 0:
             plt.ylabel("Line uncertainty (eV)")
-        plt.ylim([1e-3, 10])
-        plt.xlim([100, 3e4])
+        plt.ylim(1e-3, 10)
+        plt.xlim(100, 3e4)
 
     for line in db.lines.values():
         if line.transition not in transitions:
@@ -363,7 +363,7 @@ def plot_line_energies() -> None:
         e = [line.peak for line in lines]
         plt.loglog(z, e, "o-", color=cm(float(i) / len(transitions)), label=linetype)
     plt.legend(loc="upper left")
-    plt.xlim([6, 100])
+    plt.xlim(6, 100)
     plt.grid()
     r = list(range(6, 22)) + list(range(22, 43, 2)) + list(range(45, 75, 3)) + list(range(75, 100, 5))
     plt.xticks(r, ["\n".join([ELEMENTS[i], str(i)]) for i in r])

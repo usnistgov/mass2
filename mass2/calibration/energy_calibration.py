@@ -204,7 +204,7 @@ class EnergyCalibrationMaker:
             elif np.abs(energy - self.energy).min() <= e_error:  # Update existing point
                 if not replace:
                     raise ValueError(f"Calibration point at energy {energy:.2f} eV is already known and overwrite is False")
-                update_index = int(np.abs(energy - self.energy).argmin())
+                update_index = int(np.argmin(np.abs(energy - self.energy)))
 
         if update_index is None:  # Add a new calibration anchor point
             new_ph = np.hstack((self.ph, ph))
@@ -318,7 +318,7 @@ class EnergyCalibrationMaker:
             """Replace negative uncertainties with the minimum non-negative uncertainty, or zero."""
             if not np.any(x < 0):
                 return x
-            target = x[x >= 0].min() if np.any(x >= 0) else 0.0
+            target = np.min(x[x >= 0]) if np.any(x >= 0) else 0.0
             x = x.copy()
             x[x < 0] = target
             return x
@@ -375,8 +375,8 @@ class EnergyCalibrationMaker:
             if (curvename == Curvetypes.LINEAR_PLUS_ZERO) and (0.0 not in x):
                 # Add a "zero"-energy and -PH point. But to avoid numerical problems, actually just use
                 # 1e-3 times the lowest value, giving ±100% uncertainty on the values.
-                x = np.hstack(([x.min() * 1e-3], x))
-                y = np.hstack(([y.min() * 1e-3], y))
+                x = np.hstack(([np.min(x) * 1e-3], x))
+                y = np.hstack(([np.min(y) * 1e-3], y))
                 dx = np.hstack(([x[0] * 1e-3], dx))
                 dy = np.hstack((y[0] * 1e-3, dy))
 
@@ -641,7 +641,7 @@ class EnergyCalibration:
         """Is the curve monotonic from 0 to 1.05 times the max anchor point's pulse height?
         Test at 1001 points, equally spaced in pulse height."""
         nsamples = 1001
-        ph = np.linspace(0, 1.05 * self.ph.max(), nsamples)
+        ph = np.linspace(0, 1.05 * np.max(self.ph), nsamples)
         e = self(ph)
         return np.all(np.diff(e) > 0)
 
@@ -785,8 +785,8 @@ class EnergyCalibration:
     ) -> None:
         """Plot the calibration curve, with options."""
         # Plot smooth curve
-        minph = float(self.ph.min()) * 0.9
-        maxph = float(self.ph.max()) * 1.1
+        minph = float(np.min(self.ph)) * 0.9
+        maxph = float(np.max(self.ph)) * 1.1
         if min_energy is not None:
             minph = float(self.energy2ph(min_energy))
         if max_energy is not None:
@@ -882,4 +882,4 @@ class EnergyCalibration:
         axis.set_ylabel(ylabel)
         if showtext:
             for xval, name, yval in zip(x, self.names, y):
-                axis.text(xval, yval - slope * xval, name + "  ", ha="right")
+                axis.text(float(xval), float(yval - slope * xval), name + "  ", ha="right")

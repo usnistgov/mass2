@@ -185,7 +185,7 @@ class NIST_ASD:
                 levelEnergy = self.NIST_ASD_Dict[element][spectralCharge][levelString][0] * INVCM_TO_EV
         else:
             raise ValueError("Unit type not supported, please use eV or cm-1")
-        return levelEnergy
+        return levelEnergy  # ty: ignore[invalid-explicit-return]
 
 
 # Some non-class functions useful for integration with mass
