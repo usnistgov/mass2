@@ -4,10 +4,11 @@
 
 **2.1.6** December 8, 2026-
 * Change static type checker from `mypy` to `ty` (issue 210).
+* Make `Channels.map` easy to run in parallel by channel (issue 216).
 
 **2.1.5** December 7, 2026
 * Connect a `mass2.Channel` with a `NoiseModel`, not a `NoiseChannel`. The latter can yield
-  a model by calling their `.model_noise()` method.
+  a model by calling their `.model_noise()` method (issue 209, 175).
 * Add analysis of noise as a moderate-order AR(q) process, with digest, Apache persistence,
   plottable diagnostics, and automatic order selection based on the noise floor.
 * Also add a `NoiseModel` implementation of the previous, exact Toeplitz matrix model.
@@ -23,7 +24,6 @@
   make `save_analysis` be atomic; correct f_3dB docstring; disallow raw reads from a pulse framer
   when its file length differs from DataFrame; NaN rise time on fail; other bug fixes (issue 207).
 * Remove biases in estimation of autocorrelation (issues 181, 183; PR 204).
-
 
 **2.1.3** November 18, 2026
 * Very many bug fixes by Claude Code 5.5 and @unger-daniel.
