@@ -4,7 +4,7 @@ Data structures and methods for handling a group of microcalorimeter channels.
 
 from dataclasses import dataclass, field
 import dataclasses
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence, Iterator
 from numpy.typing import ArrayLike
 from typing import Any
 import polars as pl
@@ -23,7 +23,7 @@ import platform
 import warnings
 from pathlib import Path
 from zipfile import ZipFile
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from rich.progress import Progress, TaskID
 
 import mass2
@@ -1107,6 +1107,29 @@ def _record_failure(
     failed[key] = channel.as_bad(error_type, error_message, backtrace)
 
 
+def _iter_channel_results(
+    items: list[tuple[int, "Channel"]],
+    f: Callable[["Channel"], "Channel"],
+    *,
+    use_multiprocessing: bool,
+    max_workers: int | None,
+) -> Iterator[tuple[int, "Channel", Callable[[], "Channel"]]]:
+    """Yield `(key, channel, result_fn)` in completion order for both modes."""
+    if not use_multiprocessing or len(items) <= 1:
+        for key, channel in items:
+            # Bind `channel` by default arg so the closure does not capture loop state
+            yield key, channel, lambda ch=channel: f(ch)
+        return
+
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        future_to_item: dict[Future[Channel], tuple[int, Channel]] = {
+            executor.submit(f, channel): (key, channel) for key, channel in items
+        }
+        for future in as_completed(future_to_item):
+            key, channel = future_to_item[future]
+            yield key, channel, future.result
+
+
 def _run_channel_map(
     items: list[tuple[int, "Channel"]],
     f: Callable[["Channel"], "Channel"],
@@ -1120,34 +1143,22 @@ def _run_channel_map(
     succeeded: dict[int, Channel] = {}
     failed: dict[int, BadChannel] = {}
 
-    if not use_multiprocessing or len(items) <= 1:
-        for key, channel in items:
-            try:
-                succeeded[key] = f(channel)
-            except KeyboardInterrupt:
+    for key, channel, get_result in _iter_channel_results(
+        items,
+        f,
+        use_multiprocessing=use_multiprocessing,
+        max_workers=max_workers,
+    ):
+        try:
+            succeeded[key] = get_result()
+        except KeyboardInterrupt:
+            raise
+        except Exception as ex:
+            if allow_throw:
                 raise
-            except Exception as ex:
-                if allow_throw:
-                    raise
-                _record_failure(failed, f, key, channel, ex)
-            finally:
-                progress.advance(task)
-        return succeeded, failed
-
-    with ProcessPoolExecutor(max_workers=max_workers) as executor:
-        future_to_item = {executor.submit(f, channel): (key, channel) for key, channel in items}
-        for future in as_completed(future_to_item):
-            key, channel = future_to_item[future]
-            try:
-                succeeded[key] = future.result()
-            except KeyboardInterrupt:
-                raise
-            except Exception as ex:
-                if allow_throw:
-                    raise
-                _record_failure(failed, f, key, channel, ex)
-            finally:
-                progress.advance(task)
+            _record_failure(failed, f, key, channel, ex)
+        finally:
+            progress.advance(task)
 
     return succeeded, failed
 
