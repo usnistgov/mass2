@@ -119,7 +119,7 @@ def extract_channel_number(file_path: str) -> int:
 
 def match_files_by_channel(
     folder1: str, folder2: str, limit: int | None = None, exclude_ch_nums: list[int] = [], include_ch_nums: list[int] | None = None
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, str | None]]:
     """
     Matches .ljh files from two folders by channel number.
 
@@ -128,7 +128,7 @@ def match_files_by_channel(
     - folder2 (str): The second root directory.
 
     Returns:
-    - list[Iterator[tuple[str, str]]]: A list of iterators, each containing pairs of paths with matching channel numbers.
+    - list[Iterator[tuple[str, str | None]]]: A list of iterators, each containing pairs of paths with matching channel numbers.
 
     Raises
     ------

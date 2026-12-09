@@ -27,10 +27,11 @@ signal[t <= 0] = 0
 signal *= Maxsignal / signal.max()
 truncated_signal = signal[2:-2]
 
-noise_covar = np.zeros(n)
+noise_covar = np.zeros(n, dtype=float)
 noise_covar[0] = sigma_noise**2
+noise_model = mass2.core.noise_algorithms.EmpiricalToeplitzNoiseModel(noise_covar, n)
 
-maker = mass2.core.FilterMaker(signal, npre, noise_covar, peak=Maxsignal)
+maker = mass2.core.FilterMaker(signal, npre, noise_model, peak=Maxsignal)
 filt_5lag = maker.compute_5lag()
 
 print(f"Filter peak value:            {filt_5lag.nominal_peak:.1f}")
@@ -79,9 +80,10 @@ def test_mass_5lag_filters(Maxsignal=100.0, sigma_noise=1.0, n=500):
     signal *= Maxsignal / signal.max()
     truncated_signal = signal[2:-2]
 
-    noise_covar = np.zeros(n)
+    noise_covar = np.zeros(n, dtype=float)
     noise_covar[0] = sigma_noise**2
-    maker = mass2.core.FilterMaker(signal, npre, noise_covar, peak=Maxsignal)
+    noise_model = mass2.core.noise_algorithms.EmpiricalToeplitzNoiseModel(noise_covar, n)
+    maker = mass2.core.FilterMaker(signal, npre, noise_model, peak=Maxsignal)
     filt_5lag = maker.compute_5lag()
 
     # Check filter's normalization

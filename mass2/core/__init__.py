@@ -22,7 +22,7 @@ from . import phase_correct_steps
 from .ljhfiles import LJHFile
 from .offfiles import OffFile
 from .misc import good_series, show
-from .noise_algorithms import NoiseResult
+from .noise_algorithms import ARNoiseWhitener, EmpiricalToeplitzNoiseModel
 from .noise_channel import NoiseChannel
 from .recipe import Recipe, RecipeStep, SummarizeStep, PretrigMeanJumpFixStep, ColumnAsNumpyMapStep, ChangeTimeZoneStep
 from .multifit import (
@@ -32,7 +32,7 @@ from .multifit import (
     MultiFitMassCalibrationStep,
 )
 from .filter_steps import OptimalFilterStep
-from .optimal_filtering import FilterMaker, Filter, ToeplitzWhitener
+from .optimal_filtering import FilterMaker, Filter
 from .drift_correction import drift_correct, DriftCorrectStep, TimeDriftCorrectStep
 from .channel import Channel, ChannelHeader, BadChannel, ExtTriggerControl
 from .truebq_bin import TrueBqBin

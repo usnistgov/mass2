@@ -30,7 +30,6 @@ from .core import (
     Channel,
     Channels,
     NoiseChannel,
-    NoiseResult,
     misc,
     safe_dill,
     show,

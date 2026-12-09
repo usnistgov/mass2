@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.23.11"
+__generated_with = "0.25.2"
 app = marimo.App(width="medium", app_title="MASS v2 intro")
 
 
@@ -44,8 +44,8 @@ def _(mo):
 def _(mass2, mo, pulsedata):
     _p = pulsedata.pulse_noise_ljh_pairs["gamma_20241005"]
     data = mass2.Channels.from_ljh_folder(
-        pulse_folder=_p.pulse_folder, noise_folder=_p.noise_folder
-    )
+        pulse_folder=_p.pulse_folder
+    ).add_noise_analysis(noise_folder=_p.noise_folder)
     print(data)
     mo.md("Here we see that we've loaded two channels into a `Channels` object, which contains two `Channel` objects. The channel numbers are 2 and 5.")
     return (data,)
@@ -77,8 +77,16 @@ def _(data, mass2, plt):
 
 
 @app.cell
-def _(data, mass2):
-    data.ch0.noise.spectrum().plot()
+def _(data, mass2, plt):
+    def plot_noise():
+        plt.clf()
+        freq, psd = data.ch0.noise.welch_psd
+        plt.loglog(freq[1:], psd[1:], label="Computed PSD")
+        freq, psd = data.ch0.noise.model_psd(len(freq))
+        plt.loglog(freq[1:], psd[1:], label="AR model PSD")
+        plt.legend()
+        plt.xlabel("Frequency (Hz)")
+    plot_noise()
     mass2.show()
     return
 
@@ -289,6 +297,7 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(data3, mass2, np, pl):
+    from mass2.core.noise_algorithms import EmpiricalToeplitzNoiseModel
     def white_noise_filters(ch: mass2.Channel) -> mass2.Channel:
         sig_model = ch.steps[1].filter_maker.signal_model.copy()
         sig_model -= sig_model[:ch.header.n_presamples-1].mean()
@@ -300,9 +309,10 @@ def _(data3, mass2, np, pl):
         filter3 = np.linalg.pinv(M3.T)[1]
         pulses = ch.pulseframer.load_raw_chunk(0, ch.npulses)["pulse"].to_numpy()
 
-        fake_autocorr = ch.steps[1].filter_maker.noise_autocorr.copy()
+        fake_autocorr = ch.steps[1].filter_maker.noise_model.model_autocorrelation(len(sig_model))
         fake_autocorr[1:] = 0
-        maker = mass2.core.FilterMaker(sig_model, ch.header.n_presamples, fake_autocorr,
+        fake_model = EmpiricalToeplitzNoiseModel(fake_autocorr, len(sig_model))
+        maker = mass2.core.FilterMaker(sig_model, ch.header.n_presamples, fake_model,
                                        sample_time_sec=ch.header.frametime_s)
         f5lag = maker.compute_5lag(f_3db=25000)
         white_5lagy, _ = f5lag.filter_records(pulses)

@@ -28,14 +28,17 @@ dependencies = [
     "polars>1.40",
     "progress",
     "pulsedata @ git+https://github.com/ggggggggg/pulsedata#egg=pulsedata",
+    "pyarrow>23.0.0",
     "pyqt5",
     "pyyaml",
+    "rich",
     "scikit-learn",
     # Bitbucket pipeline tests failed with scipy-1.11.2 but passed with 1.11.1 and 1.11.3. Just require 1.12+
     "scipy>=1.12",
     "tornado", # for matplotlib plots in Marimo
     "tzlocal",
     "uncertainties",
+    "uuid6; python_version < '3.14'",  # uuid7 is in std library for python 3.14+, but need uuid6 package for earlier versions
     "xraydb",
 ]
 
@@ -45,6 +48,7 @@ docs = [
     "mkdocs-matplotlib",
     "mkdocstrings[python]>=0.18",
     "mktestdocs",
+    "pymdown-extensions",
 ]
 
 [dependency-groups]
@@ -108,6 +112,9 @@ exclude = [
     "mass2/core/mass2notebook.py"
     ]
 disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+addopts = "-p no:dash"
 
 [tool.interrogate]
 exclude = [

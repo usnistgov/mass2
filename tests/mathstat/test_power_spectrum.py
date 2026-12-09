@@ -4,6 +4,7 @@ import pylab as plt
 import mass2
 
 from mass2.mathstat.power_spectrum import computeSpectrum
+from mass2.core.noise_algorithms import ARNoiseWhitener
 
 rng = np.random.default_rng(34234)
 
@@ -24,7 +25,7 @@ def test_window_sequence():
     expected = computeSpectrum(data, segfactor=2, dt=1.0, window=np.hanning(128))[1]
     assert np.array_equal(computeSpectrum(data, segfactor=2, dt=1.0, window=list(np.hanning(128)))[1], expected)
     ps = mass2.mathstat.power_spectrum.PowerSpectrum(64)
-    ps.addDataSegment(data[:128], window=list(np.hanning(128)))
+    ps.addDataSegment(data[:128], window=np.hanning(128))
     assert np.array_equal(ps.spectrum(), computeSpectrum(data[:128], dt=1.0, window=np.hanning(128))[1])
 
 
@@ -50,7 +51,7 @@ def test_creating_filter_from_non_LJH_data():
     # ^ we're just testing math here, this "average pulse" is easier than making an actual pulse shape
 
     noise_traces = rng.standard_normal((n_noise_records, record_len))
-    noise_autocorr = mass2.core.noise_algorithms.calc_discontinuous_autocorrelation(noise_traces)
+    noise_model = ARNoiseWhitener(noise_traces, record_len, max_order=64, sample_rate=1 / frametime_s)
     noise_psd_calculator = mass2.mathstat.power_spectrum.PowerSpectrum(record_len // 2, dt=frametime_s)
     window = np.ones(record_len)
     for i in range(n_noise_records):
@@ -58,11 +59,9 @@ def test_creating_filter_from_non_LJH_data():
     # test that we can plot the noise spectrum
     noise_psd_calculator.plot()
     plt.close()
-    noise_psd = noise_psd_calculator.spectrum()
+    _ = noise_psd_calculator.spectrum()
 
-    maker = mass2.core.FilterMaker(
-        avg_pulse_values, npre, noise_autocorr=noise_autocorr, noise_psd=noise_psd, sample_time_sec=frametime_s
-    )
+    maker = mass2.core.FilterMaker(avg_pulse_values, npre, noise_model=noise_model, sample_time_sec=frametime_s)
     filter_obj = maker.compute_5lag()
     print("predicted resolutions")
     filter_obj.report(std_energy=1000)
