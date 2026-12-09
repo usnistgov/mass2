@@ -2,6 +2,10 @@
 # Lint using ruff with the most recent version of Python.
 # For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
 
+# We will also run a test to see whether any files other than a few documentation files have changed in a pull request.
+# If so, we will run the tests and linters. If not, we will skip the tests and linters and run a lightweight test
+# just to safitsfy branch-protection rules.
+
 name: Python application
 
 on:
@@ -10,10 +14,6 @@ on:
     branches-ignore:
       - 'refs/heads/pull/**' # Excludes branches that are part of a pull request
       - 'main' # Or any other branch you want to exclude from direct push builds if it's handled by PRs
-    paths-ignore:
-      - 'README.md'
-      - 'VERSIONS.md'
-      - '.gitignore'
   pull_request:
     branches:
       - 'main'
@@ -27,8 +27,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
 
+  # 1. Fast check to see if anything besides {VERSIONS.md, README.md, and .gitignore} changed
+  check-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      run_tests: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name != 'pull_request'
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          token: ${{ github.token }}
+          filters: |
+            code:
+              - '**'
+              - '!VERSIONS.md'
+              - '!README.md'
+              - '!.gitignore'
+
+  # 2. Main test job, which will only run if the check-changes job indicates that code has changed.
+  test:
+    needs: check-changes
+    if: needs.check-changes.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
     # Test runners don't have lots of CPUs. Don't pay parallel overhead when it won't help.
     env:
@@ -46,7 +68,7 @@ jobs:
         python-version: ["3.11", "3.14"]
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Install uv
       uses: astral-sh/setup-uv@v7
@@ -84,3 +106,16 @@ jobs:
     - name: Check types with ty
       if: matrix.python-version == '3.14'
       run: uv run --frozen ty check
+
+  # 3. Lightweight gatekeeper job for branch protection
+  ci-status:
+    needs: [check-changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check test results
+        run: |
+          if [[ "${{ needs.test.result }}" == "failure" || "${{ needs.test.result }}" == "cancelled" ]]; then
+            exit 1
+          fi
+          echo "CI passed or skipped safely."
