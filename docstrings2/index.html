@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="../css/theme_extra.css" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
         <link href="../assets/_mkdocstrings.css" rel="stylesheet" />
+        <link href="https://unpkg.com/katex@0/dist/katex.min.css" rel="stylesheet" />
     
       <script>
         // Current page data
@@ -52,9 +53,12 @@
                 <li class="toctree-l1"><a class="reference internal" href="../demo_plot/">Demo plot</a>
                 </li>
               </ul>
+              <p class="caption"><span class="caption-text">Optimal filtering and related topics</span></p>
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../filtering/">Optimal filtering</a>
-                </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../filtering/">Optimal filtering</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../noise_modeling/">Noise modeling</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Fluorescence lines</span></p>
               <ul>
@@ -62,7 +66,7 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../line_fitting/">Line fitting</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../hci_lines_from_asd/">Highly-charge ion lines</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../hci_lines_from_asd/">Highly-charged ion lines</a>
                   </li>
               </ul>
               <ul>
@@ -1165,7 +1169,7 @@ Methods allow you to plot the calibration curve with its anchor points.</p>
             <span class="kc">False</span><span class="p">,</span>
             <span class="n">donothing</span><span class="p">,</span>
             <span class="n">donothing</span><span class="p">,</span>
-            <span class="n">donothing</span><span class="p">,</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">,</span>
             <span class="n">donothing</span><span class="p">,</span>
         <span class="p">)</span>
 
@@ -1538,7 +1542,7 @@ Test at 1001 points, equally spaced in pulse height.</p>
 </h3>
 <div class="doc doc-contents">
 <p>Fail for inputs of length zero.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">517</span>
 <span class="normal">518</span>
@@ -1555,7 +1559,7 @@ Test at 1001 points, equally spaced in pulse height.</p>
 </h3>
 <div class="doc doc-contents">
 <p>A full description of the calibration.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">662</span>
 <span class="normal">663</span>
@@ -1578,7 +1582,7 @@ Test at 1001 points, equally spaced in pulse height.</p>
 </h3>
 <div class="doc doc-contents">
 <p>Make a copy of this object, optionally changing some attributes.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">521</span>
 <span class="normal">522</span>
@@ -1595,7 +1599,7 @@ Test at 1001 points, equally spaced in pulse height.</p>
 </h3>
 <div class="doc doc-contents">
 <p>Calculate the slope at the given energies.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">653</span>
 <span class="normal">654</span>
@@ -1658,7 +1662,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">707</span>
 <span class="normal">708</span>
@@ -1701,7 +1705,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Cal uncertainty in eV at the given energies.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">657</span>
 <span class="normal">658</span>
@@ -1723,7 +1727,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Load a calibration from an HDF5 group with the given name.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">740</span>
 <span class="normal">741</span>
@@ -1766,7 +1770,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Convert a named energy feature to pulse height. <code>name</code> need not be a calibration point.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">648</span>
 <span class="normal">649</span>
@@ -1785,7 +1789,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Calculate the calibration curve's slope at pulse heights <code>ph</code>.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">693</span>
 <span class="normal">694</span>
@@ -1867,7 +1871,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">669</span>
 <span class="normal">670</span>
@@ -1920,7 +1924,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Plot the calibration curve, with options.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">772</span>
 <span class="normal">773</span>
@@ -2159,7 +2163,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Plot the calibration curve as gain (PH/eV) vs pulse height.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">757</span>
 <span class="normal">758</span>
@@ -2178,7 +2182,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Plot the calibration curve as inverse gain (eV/PH) vs pulse height.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">762</span>
 <span class="normal">763</span>
@@ -2197,7 +2201,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Plot the calibration curve as log-gain log(PH/eV) vs pulse height.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">767</span>
 <span class="normal">768</span>
@@ -2216,7 +2220,7 @@ This is still in TO DO status, as it simply uses the spline in the forward direc
 </h3>
 <div class="doc doc-contents">
 <p>Save this calibration to an HDF5 group in a new subordinate group with the given name.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">724</span>
 <span class="normal">725</span>
@@ -3073,7 +3077,7 @@ but using a single set of calibration anchor points and uncertainties on them.</
             <span class="n">output_transform</span> <span class="o">=</span> <span class="n">EnergyCalibration</span><span class="o">.</span><span class="n">_ecal_output_gain</span>
             <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span>
             <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy</span>
-            <span class="n">dx</span> <span class="o">=</span> <span class="n">dph</span>
+            <span class="n">dx</span> <span class="o">=</span> <span class="kc">None</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">npts</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">dy</span> <span class="o">=</span> <span class="n">y</span> <span class="o">*</span> <span class="n">dph</span> <span class="o">/</span> <span class="n">x</span>
             <span class="k">else</span><span class="p">:</span>
@@ -3086,7 +3090,7 @@ but using a single set of calibration anchor points and uncertainties on them.</
             <span class="n">output_transform</span> <span class="o">=</span> <span class="n">EnergyCalibration</span><span class="o">.</span><span class="n">_ecal_output_invgain</span>
             <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span>
             <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span>
-            <span class="n">dx</span> <span class="o">=</span> <span class="n">dph</span>
+            <span class="n">dx</span> <span class="o">=</span> <span class="kc">None</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">npts</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">dy</span> <span class="o">=</span> <span class="n">y</span> <span class="o">*</span> <span class="n">dph</span> <span class="o">/</span> <span class="n">x</span>
             <span class="k">else</span><span class="p">:</span>
@@ -3114,7 +3118,7 @@ but using a single set of calibration anchor points and uncertainties on them.</
             <span class="n">output_transform</span> <span class="o">=</span> <span class="n">EnergyCalibration</span><span class="o">.</span><span class="n">_ecal_output_loggain</span>
             <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span>
             <span class="n">y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ph</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy</span><span class="p">)</span>
-            <span class="n">dx</span> <span class="o">=</span> <span class="n">dph</span>
+            <span class="n">dx</span> <span class="o">=</span> <span class="kc">None</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">npts</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">dy</span> <span class="o">=</span> <span class="n">y</span> <span class="o">*</span> <span class="n">dph</span> <span class="o">/</span> <span class="n">x</span>
             <span class="k">else</span><span class="p">:</span>
@@ -3229,7 +3233,7 @@ but using a single set of calibration anchor points and uncertainties on them.</
 <div class="doc doc-contents">
 <p>Check for inputs of unequal length. Check for monotone anchor points.
 Sort the input data by energy.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 87</span>
 <span class="normal"> 88</span>
@@ -3300,7 +3304,7 @@ assign e_error=0.01 eV.</p>
 <p>Careful!  If you give a name that's already in the list, or you add an equivalent
 energy but do NOT give a name, then this value replaces the previous one.
 You can prevent overwriting (and instead raise an error) by setting <code>replace</code>=False.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">149</span>
 <span class="normal">150</span>
@@ -3537,7 +3541,7 @@ and actual energies for each anchor point.</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">448</span>
 <span class="normal">449</span>
@@ -3665,7 +3669,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">228</span>
 <span class="normal">229</span>
@@ -3733,7 +3737,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>Create an EnergyCalibrationMaker, filling in any missing requirements with empty arrays.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">57</span>
 <span class="normal">58</span>
@@ -3906,7 +3910,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">281</span>
 <span class="normal">282</span>
@@ -4139,7 +4143,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
         <span class="n">output_transform</span> <span class="o">=</span> <span class="n">EnergyCalibration</span><span class="o">.</span><span class="n">_ecal_output_gain</span>
         <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span>
         <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy</span>
-        <span class="n">dx</span> <span class="o">=</span> <span class="n">dph</span>
+        <span class="n">dx</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">npts</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
             <span class="n">dy</span> <span class="o">=</span> <span class="n">y</span> <span class="o">*</span> <span class="n">dph</span> <span class="o">/</span> <span class="n">x</span>
         <span class="k">else</span><span class="p">:</span>
@@ -4152,7 +4156,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
         <span class="n">output_transform</span> <span class="o">=</span> <span class="n">EnergyCalibration</span><span class="o">.</span><span class="n">_ecal_output_invgain</span>
         <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span>
         <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span>
-        <span class="n">dx</span> <span class="o">=</span> <span class="n">dph</span>
+        <span class="n">dx</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">npts</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
             <span class="n">dy</span> <span class="o">=</span> <span class="n">y</span> <span class="o">*</span> <span class="n">dph</span> <span class="o">/</span> <span class="n">x</span>
         <span class="k">else</span><span class="p">:</span>
@@ -4180,7 +4184,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
         <span class="n">output_transform</span> <span class="o">=</span> <span class="n">EnergyCalibration</span><span class="o">.</span><span class="n">_ecal_output_loggain</span>
         <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ph</span>
         <span class="n">y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ph</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy</span><span class="p">)</span>
-        <span class="n">dx</span> <span class="o">=</span> <span class="n">dph</span>
+        <span class="n">dx</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">npts</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
             <span class="n">dy</span> <span class="o">=</span> <span class="n">y</span> <span class="o">*</span> <span class="n">dph</span> <span class="o">/</span> <span class="n">x</span>
         <span class="k">else</span><span class="p">:</span>
@@ -4249,7 +4253,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>Create a calibration curve that is a spline in (pulse height/energy) vs pulse height.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">262</span>
 <span class="normal">263</span>
@@ -4266,7 +4270,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>Create a calibration curve that is a spline in (energy/pulse height) vs pulse height.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">266</span>
 <span class="normal">267</span>
@@ -4283,7 +4287,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>Create a calibration curve that is a spline in energy vs pulse height. If <code>addzero</code> include a (0,0) anchor point.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">274</span>
 <span class="normal">275</span>
@@ -4306,7 +4310,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>Create a calibration curve that is a spline in log(pulse height/energy) vs pulse height.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">270</span>
 <span class="normal">271</span>
@@ -4323,7 +4327,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>Create a calibration curve that is a spline in log(energy) vs log(pulse height).</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">256</span>
 <span class="normal">257</span>
@@ -4344,7 +4348,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>Remove cal points at energies within ±<code>de</code> of <code>energy</code>. Return a new maker.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">141</span>
 <span class="normal">142</span>
@@ -4369,7 +4373,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>Remove calibration point named <code>name</code>. Return a new maker.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">126</span>
 <span class="normal">127</span>
@@ -4388,7 +4392,7 @@ sample points, reasonably spaced below, between, and above the anchor points.</p
 </h3>
 <div class="doc doc-contents">
 <p>This removes all cal points whose name starts with <code>prefix</code>.  Return a new maker.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/energy_calibration.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">131</span>
 <span class="normal">132</span>
@@ -4552,7 +4556,7 @@ or notes on conversations. They are stored in a YAML file mass2/data/fluorescenc
 </h3>
 <div class="doc doc-contents">
 <p>The citation string for this reference.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">430</span>
 <span class="normal">431</span>
@@ -4627,7 +4631,7 @@ or notes on conversations. They are stored in a YAML file mass2/data/fluorescenc
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">406</span>
 <span class="normal">407</span>
@@ -5400,7 +5404,7 @@ return an rv_frozen. So far, we ony define <code>rvs</code> and <code>pdf</code>
 </h3>
 <div class="doc doc-contents">
 <p>Make the class callable, returning the same value as the self.pdf method.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">153</span>
 <span class="normal">154</span>
@@ -5417,7 +5421,7 @@ return an rv_frozen. So far, we ony define <code>rvs</code> and <code>pdf</code>
 </h3>
 <div class="doc doc-contents">
 <p>String representation of the SpectralLine.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">267</span>
 <span class="normal">268</span>
@@ -5437,7 +5441,7 @@ return an rv_frozen. So far, we ony define <code>rvs</code> and <code>pdf</code>
 </h3>
 <div class="doc doc-contents">
 <p>Add a new SpectralLine to the <code>mass2.fluorescence_lines.spectra</code> dictionary, and as a variable in this module.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">331</span>
 <span class="normal">332</span>
@@ -5568,7 +5572,7 @@ return an rv_frozen. So far, we ony define <code>rvs</code> and <code>pdf</code>
 </h3>
 <div class="doc doc-contents">
 <p>List of spectrum components as a function of <x>, the energy in eV</x></p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">167</span>
 <span class="normal">168</span>
@@ -5595,7 +5599,7 @@ return an rv_frozen. So far, we ony define <code>rvs</code> and <code>pdf</code>
 </h3>
 <div class="doc doc-contents">
 <p>Generate a GenericLineModel instance for fitting this SpectralLine.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">282</span>
 <span class="normal">283</span>
@@ -5619,7 +5623,7 @@ return an rv_frozen. So far, we ony define <code>rvs</code> and <code>pdf</code>
 <div class="doc doc-contents">
 <p>for the narrowest lorentzian in the line model, calculate the combined fwhm including
 the lorentzian, intrinstic_sigma, and instrument_gaussian_fwhm</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">289</span>
 <span class="normal">290</span>
@@ -5640,7 +5644,7 @@ the lorentzian, intrinstic_sigma, and instrument_gaussian_fwhm</p>
 </h3>
 <div class="doc doc-contents">
 <p>Generate a LineModel instance from a SpectralLine</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">271</span>
 <span class="normal">272</span>
@@ -5671,7 +5675,7 @@ the lorentzian, intrinstic_sigma, and instrument_gaussian_fwhm</p>
 </h3>
 <div class="doc doc-contents">
 <p>Spectrum (units of fraction per eV) as a function of <x>, the energy in eV</x></p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">157</span>
 <span class="normal">158</span>
@@ -5704,7 +5708,7 @@ x - np array of energy in eV to plot at (sensible default)
 axis - axis to plot on (default creates new figure)
 components - True plots each voigt component in addition to the spectrum
 label - a string to label the plot with (optional)</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">176</span>
 <span class="normal">177</span>
@@ -5789,7 +5793,7 @@ label - a string to label the plot with (optional)</p>
 </h3>
 <div class="doc doc-contents">
 <p>Plot the spectrum to match the instrument resolution used in the reference data publication, if known.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">214</span>
 <span class="normal">215</span>
@@ -5821,7 +5825,7 @@ label - a string to label the plot with (optional)</p>
 <p>Create a quick monochromatic line. Intended for use in calibration when we know a line energy, but not a lineshape model.
 Returns and instrance of SpectralLine with most fields having contents like "unknown: quick_line". The line will have
 a single lorentzian element with the given energy, fwhm, and intrinsic_sigma values.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">295</span>
 <span class="normal">296</span>
@@ -5904,7 +5908,7 @@ a single lorentzian element with the given energy, fwhm, and intrinsic_sigma val
 <p>The CDF and PPF (cumulative distribution and percentile point functions) are hard to
 compute.  But it's easy enough to generate the random variates themselves, so we
 override that method.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">223</span>
 <span class="normal">224</span>
@@ -5974,7 +5978,7 @@ for the lines:</p>
 <p>E = Energies()
 print E["MnKAlpha"]
 print E["MnKAlpha"], E["MnKA"], E["MnKA1"], E["MnKL3"]</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">34</span>
 <span class="normal">35</span>
@@ -6058,7 +6062,7 @@ print E["MnKAlpha"], E["MnKA"], E["MnKA1"], E["MnKL3"]</p>
 <div class="doc doc-contents">
 <p>Makes plots showing the line shape and component parts for some lines.
 Intended to replicate plots in the literature giving spectral lineshapes.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/fluorescence_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1722</span>
 <span class="normal">1723</span>
@@ -6097,8 +6101,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 "Maximum-Likelihood Fits to Histograms for Improved Parameter Estimation"</p>
 <details class="quote">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">216</span>
-<span class="normal">217</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">217</span>
 <span class="normal">218</span>
 <span class="normal">219</span>
 <span class="normal">220</span>
@@ -6117,7 +6120,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">233</span>
 <span class="normal">234</span>
 <span class="normal">235</span>
-<span class="normal">236</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CompositeMLEModel</span><span class="p">(</span><span class="n">MLEModel</span><span class="p">,</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">CompositeModel</span><span class="p">):</span>
+<span class="normal">236</span>
+<span class="normal">237</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CompositeMLEModel</span><span class="p">(</span><span class="n">MLEModel</span><span class="p">,</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">CompositeModel</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A version of lmfit.CompositeModel that uses Maximum Likelihood weights</span>
 <span class="sd">    in place of chisq, as described in: doi:10.1007/s10909-014-1098-4</span>
 <span class="sd">    "Maximum-Likelihood Fits to Histograms for Improved Parameter Estimation"</span>
@@ -6147,11 +6151,11 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Sum of two models</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">222</span>
-<span class="normal">223</span>
-<span class="normal">224</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__add__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CompositeMLEModel"</span><span class="p">:</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__add__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CompositeMLEModel"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Sum of two models"""</span>
     <span class="k">return</span> <span class="n">CompositeMLEModel</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">,</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">operator</span><span class="o">.</span><span class="n">add</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -6164,11 +6168,11 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Product of two models</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">230</span>
-<span class="normal">231</span>
-<span class="normal">232</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__mul__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CompositeMLEModel"</span><span class="p">:</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__mul__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CompositeMLEModel"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Product of two models"""</span>
     <span class="k">return</span> <span class="n">CompositeMLEModel</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">,</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">operator</span><span class="o">.</span><span class="n">mul</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -6181,11 +6185,11 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Difference of two models</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">226</span>
-<span class="normal">227</span>
-<span class="normal">228</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__sub__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CompositeMLEModel"</span><span class="p">:</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__sub__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CompositeMLEModel"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Difference of two models"""</span>
     <span class="k">return</span> <span class="n">CompositeMLEModel</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">,</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">operator</span><span class="o">.</span><span class="n">sub</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -6198,11 +6202,11 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Ratio of two models</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">234</span>
-<span class="normal">235</span>
-<span class="normal">236</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__truediv__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CompositeMLEModel"</span><span class="p">:</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__truediv__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"CompositeMLEModel"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Ratio of two models"""</span>
     <span class="k">return</span> <span class="n">CompositeMLEModel</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">,</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">operator</span><span class="o">.</span><span class="n">truediv</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -6222,8 +6226,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <p>A generic line model for fitting spectral lines.</p>
 <details class="quote">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">239</span>
-<span class="normal">240</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">240</span>
 <span class="normal">241</span>
 <span class="normal">242</span>
 <span class="normal">243</span>
@@ -6373,7 +6376,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">387</span>
 <span class="normal">388</span>
 <span class="normal">389</span>
-<span class="normal">390</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">GenericLineModel</span><span class="p">(</span><span class="n">MLEModel</span><span class="p">):</span>
+<span class="normal">390</span>
+<span class="normal">391</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">GenericLineModel</span><span class="p">(</span><span class="n">MLEModel</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A generic line model for fitting spectral lines."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
@@ -6666,10 +6670,9 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">242</span>
-<span class="normal">243</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">243</span>
 <span class="normal">244</span>
 <span class="normal">245</span>
 <span class="normal">246</span>
@@ -6777,7 +6780,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">348</span>
 <span class="normal">349</span>
 <span class="normal">350</span>
-<span class="normal">351</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+<span class="normal">351</span>
+<span class="normal">352</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">spect</span><span class="p">:</span> <span class="s2">"SpectralLine"</span><span class="p">,</span>
     <span class="n">independent_vars</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"bin_centers"</span><span class="p">],</span>
@@ -6897,10 +6901,9 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Guess values for the peak_ph, integral, and background.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">369</span>
-<span class="normal">370</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">370</span>
 <span class="normal">371</span>
 <span class="normal">372</span>
 <span class="normal">373</span>
@@ -6920,7 +6923,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">387</span>
 <span class="normal">388</span>
 <span class="normal">389</span>
-<span class="normal">390</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">guess</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">bin_centers</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">dph_de</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Parameters</span><span class="p">:</span>
+<span class="normal">390</span>
+<span class="normal">391</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">guess</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">bin_centers</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">dph_de</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">Parameters</span><span class="p">:</span>
     <span class="s2">"Guess values for the peak_ph, integral, and background."</span>
     <span class="n">data</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
     <span class="n">bin_centers</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">bin_centers</span><span class="p">)</span>
@@ -6959,8 +6963,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <p>like lmfit.model.Model result, but with some convenient plotting functions for line spectra fits</p>
 <details class="quote">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">393</span>
-<span class="normal">394</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">394</span>
 <span class="normal">395</span>
 <span class="normal">396</span>
 <span class="normal">397</span>
@@ -7066,7 +7069,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">497</span>
 <span class="normal">498</span>
 <span class="normal">499</span>
-<span class="normal">500</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LineModelResult</span><span class="p">(</span><span class="n">lmfit</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">ModelResult</span><span class="p">):</span>
+<span class="normal">500</span>
+<span class="normal">501</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LineModelResult</span><span class="p">(</span><span class="n">lmfit</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">ModelResult</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""like lmfit.model.Model result, but with some convenient plotting functions for line spectra fits"""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_compact_fit_report</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -7099,7 +7103,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
             <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">gca</span><span class="p">()</span>
         <span class="n">ax</span> <span class="o">=</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">ModelResult</span><span class="o">.</span><span class="n">plot_fit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="n">xlabel</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="n">ylabel</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">title</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">plt</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="n">title</span><span class="p">)</span>
+            <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="n">title</span><span class="p">)</span>
         <span class="n">ax</span><span class="o">.</span><span class="n">text</span><span class="p">(</span>
             <span class="mf">0.05</span><span class="p">,</span>
             <span class="mf">0.95</span><span class="p">,</span>
@@ -7183,10 +7187,9 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>plot the data, the fit, and annotate the plot with the parameters</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">416</span>
-<span class="normal">417</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">417</span>
 <span class="normal">418</span>
 <span class="normal">419</span>
 <span class="normal">420</span>
@@ -7206,7 +7209,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">434</span>
 <span class="normal">435</span>
 <span class="normal">436</span>
-<span class="normal">437</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">plotm</span><span class="p">(</span>
+<span class="normal">437</span>
+<span class="normal">438</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">plotm</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">ax</span><span class="p">:</span> <span class="n">plt</span><span class="o">.</span><span class="n">Axes</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">xlabel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">ylabel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""plot the data, the fit, and annotate the plot with the parameters"""</span>
@@ -7216,7 +7220,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
         <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">gca</span><span class="p">()</span>
     <span class="n">ax</span> <span class="o">=</span> <span class="n">lmfit</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">ModelResult</span><span class="o">.</span><span class="n">plot_fit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="n">xlabel</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="n">ylabel</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">title</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">plt</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="n">title</span><span class="p">)</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="n">title</span><span class="p">)</span>
     <span class="n">ax</span><span class="o">.</span><span class="n">text</span><span class="p">(</span>
         <span class="mf">0.05</span><span class="p">,</span>
         <span class="mf">0.95</span><span class="p">,</span>
@@ -7238,10 +7242,9 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Set hints for axis labels and title for plotm().</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
-<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">439</span>
-<span class="normal">440</span>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">440</span>
 <span class="normal">441</span>
 <span class="normal">442</span>
 <span class="normal">443</span>
@@ -7250,7 +7253,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">446</span>
 <span class="normal">447</span>
 <span class="normal">448</span>
-<span class="normal">449</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">set_label_hints</span><span class="p">(</span>
+<span class="normal">449</span>
+<span class="normal">450</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">set_label_hints</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">binsize</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">ds_shortname</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">attr_str</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">unit_str</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cut_hint</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">states_hint</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Set hints for axis labels and title for plotm()."""</span>
@@ -7382,7 +7386,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">209</span>
 <span class="normal">210</span>
 <span class="normal">211</span>
-<span class="normal">212</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MLEModel</span><span class="p">(</span><span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">):</span>
+<span class="normal">212</span>
+<span class="normal">213</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MLEModel</span><span class="p">(</span><span class="n">lmfit</span><span class="o">.</span><span class="n">Model</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A version of lmfit.Model that uses Maximum Likelihood weights</span>
 <span class="sd">    in place of chisq, as described in: doi:10.1007/s10909-014-1098-4</span>
 <span class="sd">    "Maximum-Likelihood Fits to Histograms for Improved Parameter Estimation"</span>
@@ -7461,6 +7466,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
         <span class="k">if</span> <span class="s2">"weights"</span> <span class="ow">in</span> <span class="n">kwargs</span> <span class="ow">and</span> <span class="n">kwargs</span><span class="p">[</span><span class="s2">"weights"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">msg</span> <span class="o">=</span> <span class="s2">"MLEModel assumes Poisson-distributed data; cannot use weights other than None"</span>
             <span class="k">raise</span> <span class="ne">Exception</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="n">kwargs</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"scale_covar"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
         <span class="n">result</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fit</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
         <span class="n">result</span><span class="o">.</span><span class="vm">__class__</span> <span class="o">=</span> <span class="n">LineModelResult</span>
         <span class="n">result</span><span class="o">.</span><span class="n">_validate_bins_per_fwhm</span><span class="p">(</span><span class="n">minimum_bins_per_fwhm</span><span class="p">)</span>
@@ -7494,7 +7500,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Sum of two models</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">156</span>
 <span class="normal">157</span>
@@ -7511,7 +7517,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Product of two models</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">164</span>
 <span class="normal">165</span>
@@ -7528,7 +7534,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Return representation of Model.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">139</span>
 <span class="normal">140</span>
@@ -7545,7 +7551,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Difference of two models</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">160</span>
 <span class="normal">161</span>
@@ -7562,7 +7568,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 </h3>
 <div class="doc doc-contents">
 <p>Ratio of two models</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">168</span>
 <span class="normal">169</span>
@@ -7582,7 +7588,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 1. the default method is "least_squares because it gives error bars more often at 1.5-2.0X speed penalty
 2. supports "leastsq_refit" which uses "leastsq" to fit, but if there are no error bars, refits with
 "least_squares" call result.set_label_hints(...) then result.plotm() for a nice plot.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/line_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">172</span>
 <span class="normal">173</span>
@@ -7604,7 +7610,8 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
 <span class="normal">189</span>
 <span class="normal">190</span>
 <span class="normal">191</span>
-<span class="normal">192</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">fit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">minimum_bins_per_fwhm</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">3</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"LineModelResult"</span><span class="p">:</span>
+<span class="normal">192</span>
+<span class="normal">193</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">fit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">minimum_bins_per_fwhm</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">3</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"LineModelResult"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""as lmfit.Model.fit except</span>
 <span class="sd">    1. the default method is "least_squares because it gives error bars more often at 1.5-2.0X speed penalty</span>
 <span class="sd">    2. supports "leastsq_refit" which uses "leastsq" to fit, but if there are no error bars, refits with</span>
@@ -7621,6 +7628,7 @@ in place of chisq, as described in: doi:10.1007/s10909-014-1098-4
     <span class="k">if</span> <span class="s2">"weights"</span> <span class="ow">in</span> <span class="n">kwargs</span> <span class="ow">and</span> <span class="n">kwargs</span><span class="p">[</span><span class="s2">"weights"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="s2">"MLEModel assumes Poisson-distributed data; cannot use weights other than None"</span>
         <span class="k">raise</span> <span class="ne">Exception</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+    <span class="n">kwargs</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"scale_covar"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
     <span class="n">result</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fit</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
     <span class="n">result</span><span class="o">.</span><span class="vm">__class__</span> <span class="o">=</span> <span class="n">LineModelResult</span>
     <span class="n">result</span><span class="o">.</span><span class="n">_validate_bins_per_fwhm</span><span class="p">(</span><span class="n">minimum_bins_per_fwhm</span><span class="p">)</span>
@@ -7676,7 +7684,7 @@ ranges to fit in for each energy in line_names.</p>
         avoid when making fit ranges
     approx_ecal: an EnergyCalibration object containing an approximate calibration
     fit_width_ev (float): full size in eV of fit ranges</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/algorithms.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">138</span>
 <span class="normal">139</span>
@@ -7762,7 +7770,7 @@ ranges to fit in for each energy in line_names.</p>
 <div class="doc doc-contents">
 <p>Call build_fit_ranges() to get (lo,hi) for fitranges in energy units,
 then convert to ph using approx_ecal</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/algorithms.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">123</span>
 <span class="normal">124</span>
@@ -7804,7 +7812,7 @@ pulses in peak) AND their peak values as: (peak_locations, peak_intensities)</p>
 <p>Args:
     pulse_heights (np.array(dtype=float)): a list of pulse heights (eg p_filt_value)
     gaussian_fwhm = fwhm of a gaussian that each pulse is smeared with, in same units as pulse heights</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/algorithms.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">39</span>
 <span class="normal">40</span>
@@ -7885,7 +7893,7 @@ pulses in peak) AND their peak values as: (peak_locations, peak_intensities)</p>
         failing with a ValueError saying "no peak assignment succeeded"
     maxacc (float): an empirical number that determines if an assignment is good enough.
         The default number works reasonably well for tupac data</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/algorithms.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 70</span>
 <span class="normal"> 71</span>
@@ -8100,7 +8108,7 @@ pulses in peak) AND their peak values as: (peak_locations, peak_intensities)</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/algorithms.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">183</span>
 <span class="normal">184</span>
@@ -8214,7 +8222,7 @@ pulses in peak) AND their peak values as: (peak_locations, peak_intensities)</p>
 <div class="doc doc-contents">
 <p>Given a list of line_names, return (names, energies) in eV.</p>
 <p>Can also accept energies in eV directly and return (names, energies).</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/algorithms.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">21</span>
 <span class="normal">22</span>
@@ -8264,7 +8272,7 @@ pulses in peak) AND their peak values as: (peak_locations, peak_intensities)</p>
     binsize_ev (list[float]): list of binsizes in eV for calibration lines
     slopes_de_dph (list[float]): - list of slopes de_dph (e in eV)
     hide_deprecation: whether to suppress deprecation warnings</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/algorithms.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">236</span>
 <span class="normal">237</span>
@@ -8451,7 +8459,7 @@ pulses in peak) AND their peak values as: (peak_locations, peak_intensities)</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/algorithms.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">270</span>
 <span class="normal">271</span>
@@ -8912,7 +8920,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">33</span>
 <span class="normal">34</span>
@@ -8959,7 +8967,7 @@ Paul Szypryt</p>
 </h3>
 <div class="doc doc-contents">
 <p>Returns a list of all available elements from the ASD pickle file</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">52</span>
 <span class="normal">53</span>
@@ -9091,7 +9099,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 73</span>
 <span class="normal"> 74</span>
@@ -9293,7 +9301,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">57</span>
 <span class="normal">58</span>
@@ -9431,7 +9439,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">147</span>
 <span class="normal">148</span>
@@ -9529,7 +9537,7 @@ Paul Szypryt</p>
 </h2>
 <div class="doc doc-contents">
 <p>Add all known H-like lines for a given element from the ASD database</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">248</span>
 <span class="normal">249</span>
@@ -9572,7 +9580,7 @@ Paul Szypryt</p>
 </h2>
 <div class="doc doc-contents">
 <p>Add all known He-like lines for a given element from the ASD database</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">266</span>
 <span class="normal">267</span>
@@ -9715,7 +9723,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_lines.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">192</span>
 <span class="normal">193</span>
@@ -9900,7 +9908,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">196</span>
 <span class="normal">197</span>
@@ -10030,7 +10038,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">101</span>
 <span class="normal">102</span>
@@ -10211,7 +10219,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">150</span>
 <span class="normal">151</span>
@@ -10383,7 +10391,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">42</span>
 <span class="normal">43</span>
@@ -10573,7 +10581,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">18</span>
 <span class="normal">19</span>
@@ -10694,7 +10702,7 @@ Paul Szypryt</p>
 <td class="field-body">
 <ul class="first simple">
 <li>
-<code><span title="_type_">_type_</span></code>
+<code>_type_</code>
               –
               <div class="doc-md-description">
 <p>Dictionary of mass2.calibration.fluorescence_lines.SpectralLine objects, containing commonly used HCI lines.</p>
@@ -10705,7 +10713,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/hci_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">221</span>
 <span class="normal">222</span>
@@ -10958,7 +10966,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/import_asd.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 73</span>
 <span class="normal"> 74</span>
@@ -11082,7 +11090,7 @@ Paul Szypryt</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/import_asd.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">18</span>
 <span class="normal">19</span>
@@ -11507,7 +11515,7 @@ February 2014</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/nist_xray_database.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">211</span>
 <span class="normal">212</span>
@@ -11580,7 +11588,7 @@ February 2014</p>
 <p>Initialize the database from 1 or more <filenames>, which point to
 files downloaded using NISTXrayDBRetrieve. If the list is empty (the
 default), then the file named by self.DEFAULT_FILENAME will be used.</filenames></p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/nist_xray_database.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">140</span>
 <span class="normal">141</span>
@@ -11666,7 +11674,7 @@ default), then the file named by self.DEFAULT_FILENAME will be used.</filenames>
 <div class="doc doc-contents">
 <p>Return a tuple containing all lines of a certain type, e.g., "KL3".
 See self.LINE_NICKNAMES for some known line "nicknames".</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/nist_xray_database.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">193</span>
 <span class="normal">194</span>
@@ -11849,7 +11857,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/nist_xray_database.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">255</span>
 <span class="normal">256</span>
@@ -11912,7 +11920,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>The code representation of the line</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/nist_xray_database.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">286</span>
 <span class="normal">287</span>
@@ -11929,7 +11937,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>The user-friendly string representation of the line</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/nist_xray_database.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">282</span>
 <span class="normal">283</span>
@@ -11949,7 +11957,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h2>
 <div class="doc doc-contents">
 <p>Plot the energies of some common families of lines from the NIST X-ray database.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/nist_xray_database.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">335</span>
 <span class="normal">336</span>
@@ -12030,7 +12038,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h2>
 <div class="doc doc-contents">
 <p>Plot the uncertainties of some common families of lines from the NIST X-ray database.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/calibration/nist_xray_database.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">291</span>
 <span class="normal">292</span>
@@ -12302,7 +12310,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Return a string representation of the Filter object.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">133</span>
 <span class="normal">134</span>
@@ -12329,7 +12337,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Return the efficiency of this Filter at the given x-ray energies.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">116</span>
 <span class="normal">117</span>
@@ -12375,7 +12383,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Create a Filter from the given parameters, filling in defaults as needed.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">142</span>
 <span class="normal">143</span>
@@ -12634,7 +12642,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Equivalent to get_efficiency.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">72</span>
 <span class="normal">73</span>
@@ -12651,7 +12659,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Return a string representation of the FilterStack object.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 95</span>
 <span class="normal"> 96</span>
@@ -12676,7 +12684,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Add a Filter or FilterStack to this FilterStack.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">33</span>
 <span class="normal">34</span>
@@ -12693,7 +12701,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Create and add a Filter layer to this FilterStack.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">37</span>
 <span class="normal">38</span>
@@ -12748,7 +12756,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Return the overall efficiency of this FilterStack at the given x-ray energies.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">60</span>
 <span class="normal">61</span>
@@ -12781,7 +12789,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </h3>
 <div class="doc doc-contents">
 <p>Plot the efficiency of this FilterStack and its components.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">76</span>
 <span class="normal">77</span>
@@ -12837,7 +12845,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
     Al_density_g_per_cm3: Al film density, in g/cm3, defaults to xraydb value
     num_oxidized_surfaces: Number of film surfaces that contain a native oxide, default 2
     oxide_density_g_per_cm3: Al2O3 oxide density, in g/cm3, defaults to bulk xraydb value</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">184</span>
 <span class="normal">185</span>
@@ -12928,7 +12936,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
     num_oxidized_surfaces: Number of film surfaces that contain a native oxide, default 2
     oxide_density_g_per_cm3: Al2O3 oxide density, in g/cm3, defaults to bulk xraydb value
     polymer_density_g_per_cm3: Polymer density, in g/cm3, defaults to Kapton</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">222</span>
 <span class="normal">223</span>
@@ -13038,7 +13046,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 <p>Models the LEX-HT vacuum window.</p>
 <p>Args:
     name: name given to filter object, e.g. '50K Filter'.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">272</span>
 <span class="normal">273</span>
@@ -13133,7 +13141,7 @@ See self.LINE_NICKNAMES for some known line "nicknames".</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/materials/efficiency_models.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">305</span>
 <span class="normal">306</span>
@@ -13278,7 +13286,7 @@ k(x) \propto exp(-abs(x-x0)/w).</p>
 <code>approx</code> The integral is approximated by histogramming the data, smoothing
            that, and using Simpson's rule on the PDF samples that result.
 <code>size</code>   Uses "approx" if len(x)+len(y)&gt;200000, or "exact" otherwise.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/entropy.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">256</span>
 <span class="normal">257</span>
@@ -13338,7 +13346,7 @@ non-zero floor value, so that q is never so small as to make any x-value impossi
 <code>approx</code> The integral is approximated by histogramming the data, smoothing
            that, and using Simpson's rule on the PDF samples that result.
 <code>size</code>   Uses "approx" if len(x)+len(y)&gt;200000, or "exact" otherwise.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/entropy.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">273</span>
 <span class="normal">274</span>
@@ -13516,7 +13524,7 @@ probability distributions, then computes the cross-entropy using numerical integ
 <li>Uses Simpson's rule for numerical integration.</li>
 </ul>
 </details>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/entropy.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">417</span>
 <span class="normal">418</span>
@@ -13721,7 +13729,7 @@ estimated densities change due to the presence of data points in <code>x</code> 
 <li>This function is intended for internal use; see <code>laplace_cross_entropy</code> for the public API.</li>
 </ul>
 </details>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/entropy.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">321</span>
 <span class="normal">322</span>
@@ -13920,7 +13928,7 @@ estimated densities change due to the presence of data points in <code>x</code> 
 </h2>
 <div class="doc doc-contents">
 <p>Compute the entropy of data set <code>x</code> where the kernel is the Laplace kernel,
-$k(x) \propto$ exp(-abs(x-x0)/w).</p>
+<span class="arithmatex">\(k(x) \propto\)</span> exp(-abs(x-x0)/w).</p>
 <table class="field-list">
 <colgroup>
 <col class="field-name"/>
@@ -14014,7 +14022,7 @@ The <code>approx_mode</code> can be one of:
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/entropy.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">33</span>
 <span class="normal">34</span>
@@ -14174,7 +14182,7 @@ kernel-density estimator of the probability distribtion.</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/entropy.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">126</span>
 <span class="normal">127</span>
@@ -14269,7 +14277,7 @@ kernel-density estimator of the probability distribtion.</p>
 </h2>
 <div class="doc doc-contents">
 <p>Compute the entropy of data set <code>x</code> where the kernel is the Laplace kernel,
-$k(x) \propto$ exp(-abs(x-x0)/w).</p>
+<span class="arithmatex">\(k(x) \propto\)</span> exp(-abs(x-x0)/w).</p>
 <table class="field-list">
 <colgroup>
 <col class="field-name"/>
@@ -14326,7 +14334,7 @@ $k(x) \propto$ exp(-abs(x-x0)/w).</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/entropy.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 81</span>
 <span class="normal"> 82</span>
@@ -14467,7 +14475,7 @@ the Bounded method of the sp.optimize.minimize_scalar() routine.</p>
 </li>
 <li>
 <b><code>kbounds</code></b>
-                  (<code><span title="Optional">Optional</span>[<span title="tuple">tuple</span>[<span title="float">float</span>, <span title="float">float</span>]]</code>, default:
+                  (<code>Optional[<span title="tuple">tuple</span>[<span title="float">float</span>, <span title="float">float</span>]]</code>, default:
                       <code>None</code>
 )
               –
@@ -14546,7 +14554,7 @@ xj = np.linspace(kbest, x[-1], 200)
 plt.plot(xi, a+b</em>(xi-kbest), "--k", label="Best-fit kinked model")
 plt.plot(xj, a+c*(xj-kbest), "--k")
 plt.legend()</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/fitting.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 82</span>
 <span class="normal"> 83</span>
@@ -14795,7 +14803,7 @@ X2 : float
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/fitting.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">16</span>
 <span class="normal">17</span>
@@ -15377,7 +15385,7 @@ plt.plot(xa, cs(xa), 'b-')</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">124</span>
 <span class="normal">125</span>
@@ -15595,7 +15603,7 @@ second derivative to zero at that boundary.</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">60</span>
 <span class="normal">61</span>
@@ -15654,7 +15662,7 @@ second derivative to zero at that boundary.</p>
 </h3>
 <div class="doc doc-contents">
 <p>Return a dummy estimate of the variance at points <code>xtest</code>.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">202</span>
 <span class="normal">203</span>
@@ -16087,7 +16095,7 @@ Gaussian Process Regression theory. It improves on <code>SmoothingSpline</code> 
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">239</span>
 <span class="normal">240</span>
@@ -16224,7 +16232,7 @@ Gaussian Process Regression theory. It improves on <code>SmoothingSpline</code> 
 </h3>
 <div class="doc doc-contents">
 <p>Return the sigmaf value that maximizes the marginal Bayesian likelihood.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">303</span>
 <span class="normal">304</span>
@@ -16251,7 +16259,7 @@ Gaussian Process Regression theory. It improves on <code>SmoothingSpline</code> 
 </h3>
 <div class="doc doc-contents">
 <p>Returns the covariance between function evaluations at the test points <code>xtest</code>.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">361</span>
 <span class="normal">362</span>
@@ -16292,7 +16300,7 @@ Gaussian Process Regression theory. It improves on <code>SmoothingSpline</code> 
 <p>Returns the variance for function evaluations at the test points <code>xtest</code>.</p>
 <p>This equals the diagonal of <code>self.covariance(xtest)</code>, but for large test sets,
 this method computes only the diagonal and should therefore be faster.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">344</span>
 <span class="normal">345</span>
@@ -16614,7 +16622,7 @@ for id in range(len(knots)):
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">418</span>
 <span class="normal">419</span>
@@ -16689,7 +16697,7 @@ for id in range(len(knots)):
 </h3>
 <div class="doc doc-contents">
 <p>Initialization requires only the list of knots.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">392</span>
 <span class="normal">393</span>
@@ -16751,7 +16759,7 @@ for id in range(len(knots)):
 <div class="doc doc-contents">
 <p>Given coefficients of this length-Nk basis, return the coefficients
 needed by FITPACK, which are of length Nk+2.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">457</span>
 <span class="normal">458</span>
@@ -16775,7 +16783,7 @@ needed by FITPACK, which are of length Nk+2.</p>
 <div class="doc doc-contents">
 <p>Return matrix M where M_ij = value at knot i for basis function j.
 If der&gt;0, then return the derivative of that order instead of the value.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">451</span>
 <span class="normal">452</span>
@@ -17138,7 +17146,7 @@ Numerische Mathematik, 10(3), 177-183. http://doi.org/10.1007/BF02162161</p>
 <div class="doc doc-contents">
 <p>Return the value of (the <code>der</code>th derivative of) the smoothing spline
 at data points <code>x</code>.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">621</span>
 <span class="normal">622</span>
@@ -17158,7 +17166,7 @@ at data points <code>x</code>.</p>
 <div class="doc doc-contents">
 <p>Return the value of (the <code>der</code>th derivative of) the smoothing spline
 at data points <code>x</code>.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">593</span>
 <span class="normal">594</span>
@@ -17233,7 +17241,7 @@ the squares of the differences y_i-f(x_i), divided by the variance v_i).
 If not given, this defaults to the number of data values. When a
 (weighted) least squares fit of a line to the data meets the maxchisq
 constraint, then the actual chi-squared will be less than maxchisq.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">479</span>
 <span class="normal">480</span>
@@ -17334,7 +17342,7 @@ constraint, then the actual chi-squared will be less than maxchisq.</p>
 <p>Choose the value of the curve at the knots so as to achieve the
 smallest possible curvature subject to the constraint that the
 sum over all {x,y} pairs S = [(y-f(x))/dy]^2 &lt;= chisq</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">545</span>
 <span class="normal">546</span>
@@ -17615,7 +17623,7 @@ sum over all {x,y} pairs S = [(y-f(x))/dy]^2 &lt;= chisq</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">660</span>
 <span class="normal">661</span>
@@ -17749,7 +17757,7 @@ sum over all {x,y} pairs S = [(y-f(x))/dy]^2 &lt;= chisq</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">630</span>
 <span class="normal">631</span>
@@ -17821,7 +17829,7 @@ sum over all {x,y} pairs S = [(y-f(x))/dy]^2 &lt;= chisq</p>
 </h2>
 <div class="doc doc-contents">
 <p>Compute the spline covariance kernel, R&amp;W eq 6.28.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/interpolate.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">207</span>
 <span class="normal">208</span>
@@ -18135,7 +18143,7 @@ PowerSpectrumOvelap.</p>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">axis</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">freq</span><span class="p">,</span> <span class="n">psd</span><span class="p">,</span> <span class="o">**</span><span class="n">plotkwarg</span><span class="p">)</span>
             <span class="n">axis</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Power Spectral Density (</span><span class="si">{</span><span class="n">unit_label</span><span class="si">}</span><span class="s2">$^2$ Hz$^</span><span class="se">{{</span><span class="s2">-1</span><span class="se">}}</span><span class="s2">$)"</span><span class="p">)</span>
-        <span class="n">plt</span><span class="o">.</span><span class="n">loglog</span><span class="p">()</span>
+        <span class="n">axis</span><span class="o">.</span><span class="n">loglog</span><span class="p">()</span>
         <span class="n">axis</span><span class="o">.</span><span class="n">grid</span><span class="p">()</span>
         <span class="n">axis</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -18148,7 +18156,7 @@ PowerSpectrumOvelap.</p>
 <div class="doc doc-contents">
 <p>Sets up to estimate PSD at m+1 frequencies (counting DC) given
 data segments of length 2m.  Optional dt is the time step Delta</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">75</span>
 <span class="normal">76</span>
@@ -18183,7 +18191,7 @@ data segments of length 2m.  Optional dt is the time step Delta</p>
 <p>Process a data segment of length 2m using the window function
 given.  window can be None (square window), a callable taking the
 length and returning a sequence, or a sequence.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 91</span>
 <span class="normal"> 92</span>
@@ -18254,7 +18262,7 @@ length and returning a sequence, or a sequence.</p>
 </h3>
 <div class="doc doc-contents">
 <p>Process a long vector of data as non-overlapping segments of length 2m.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">122</span>
 <span class="normal">123</span>
@@ -18281,7 +18289,7 @@ length and returning a sequence, or a sequence.</p>
 </h3>
 <div class="doc doc-contents">
 <p>Return the autocorrelation (the DFT of this power spectrum)</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">144</span>
 <span class="normal">145</span>
@@ -18298,7 +18306,7 @@ length and returning a sequence, or a sequence.</p>
 </h3>
 <div class="doc doc-contents">
 <p>Return an independent copy of the object, of the same class.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">87</span>
 <span class="normal">88</span>
@@ -18315,7 +18323,7 @@ length and returning a sequence, or a sequence.</p>
 </h3>
 <div class="doc doc-contents">
 <p>If <nbins> is given, the data are averaged into <nbins> bins.</nbins></nbins></p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">148</span>
 <span class="normal">149</span>
@@ -18385,7 +18393,7 @@ length and returning a sequence, or a sequence.</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">156</span>
 <span class="normal">157</span>
@@ -18449,7 +18457,7 @@ length and returning a sequence, or a sequence.</p>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">axis</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">freq</span><span class="p">,</span> <span class="n">psd</span><span class="p">,</span> <span class="o">**</span><span class="n">plotkwarg</span><span class="p">)</span>
         <span class="n">axis</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Power Spectral Density (</span><span class="si">{</span><span class="n">unit_label</span><span class="si">}</span><span class="s2">$^2$ Hz$^</span><span class="se">{{</span><span class="s2">-1</span><span class="se">}}</span><span class="s2">$)"</span><span class="p">)</span>
-    <span class="n">plt</span><span class="o">.</span><span class="n">loglog</span><span class="p">()</span>
+    <span class="n">axis</span><span class="o">.</span><span class="n">loglog</span><span class="p">()</span>
     <span class="n">axis</span><span class="o">.</span><span class="n">grid</span><span class="p">()</span>
     <span class="n">axis</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -18462,7 +18470,7 @@ length and returning a sequence, or a sequence.</p>
 </h3>
 <div class="doc doc-contents">
 <p>If <nbins> is given, the data are averaged into <nbins> bins.</nbins></nbins></p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">131</span>
 <span class="normal">132</span>
@@ -18634,7 +18642,7 @@ on the first and last segment).</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">199</span>
 <span class="normal">200</span>
@@ -18669,7 +18677,7 @@ on the first and last segment).</p>
 </h3>
 <div class="doc doc-contents">
 <p>Process a data segment of length m using window.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">212</span>
 <span class="normal">213</span>
@@ -18699,7 +18707,7 @@ on the first and last segment).</p>
 <div class="doc doc-contents">
 <p>Process a long vector of data as overlapping segments of
 length 2m.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">222</span>
 <span class="normal">223</span>
@@ -18737,7 +18745,7 @@ length 2m.</p>
 </h2>
 <div class="doc doc-contents">
 <p>A Bartlett window (triangle shape) of length n</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">239</span>
 <span class="normal">240</span>
@@ -18767,7 +18775,7 @@ length 2m.</p>
 <p>Returns:
     Either the PSD estimate as an array (non-negative frequencies only),
     <em>OR</em> the tuple (frequencies, PSD).  The latter returns when <dt> is not None.</dt></p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">263</span>
 <span class="normal">264</span>
@@ -18909,7 +18917,7 @@ length 2m.</p>
 </tr>
 </tbody>
 </table>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">313</span>
 <span class="normal">314</span>
@@ -18950,7 +18958,7 @@ length 2m.</p>
 </h2>
 <div class="doc doc-contents">
 <p>A Hamming window (0.08 + 0.92*sine-squared) of length n</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">257</span>
 <span class="normal">258</span>
@@ -18967,7 +18975,7 @@ length 2m.</p>
 </h2>
 <div class="doc doc-contents">
 <p>A Hann window (sine-squared) of length n</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">249</span>
 <span class="normal">250</span>
@@ -18990,7 +18998,7 @@ length 2m.</p>
 </h2>
 <div class="doc doc-contents">
 <p>A Welch window (parabolic) of length n</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/power_spectrum.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">244</span>
 <span class="normal">245</span>
@@ -19059,7 +19067,7 @@ Gaussian distribution.</p>
 Heidelberg: Physica-Verlag pages 411-428.  Available at
 ftp://ftp.win.ua.ac.be/pub/preprints/92/Timeff92.pdf</p>
 <p>The estimator is further studied in Rousseeuw &amp; Croux, J Am. Stat. Assoc 88 (1993), pp 1273-1283.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/robust.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">259</span>
 <span class="normal">260</span>
@@ -19224,7 +19232,7 @@ k= 3.14, 3.88, and 4.68 times sigma will be 80%, 90%, and 95% efficient.</k></p>
 <tol> is None (the default), then <tol> will use 1e-5 times the median absolute
 deviation of <x> about its median, or 1e-5 times <k> if that deviation is zero.</k></x></tol></tol></tol></p>
 <p>Data values a distance of more than <k> from the weighted mean are given no weight.</k></p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/robust.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">40</span>
 <span class="normal">41</span>
@@ -19317,7 +19325,7 @@ deviation of <x> about its median, or 1e-5 times <k> if that deviation is zero.<
     The smallest x[j] such that the sum of all weights for data
     with x[i] &lt;= x[j] is strictly greater than half the total weight.</p>
 <p>If return_index is True, then the chosen index is returned also as (highmed, index).</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/robust.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">234</span>
 <span class="normal">235</span>
@@ -19388,7 +19396,7 @@ k=1.0 and 1.4 sigma give ...</k></p>
 <tol> is None (the default), then <tol> will use 1e-5 times the median absolute
 deviation of <x> about its median, or 1e-5 times <k> if that deviation is zero.</k></x></tol></tol></tol></p>
 <p>Data values a distance of more than <k> from the weighted mean are given no weight.</k></p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/robust.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 81</span>
 <span class="normal"> 82</span>
@@ -19480,7 +19488,7 @@ deviation of <x> about its median, or 1e-5 times <k> if that deviation is zero.<
     normalize (bool): if True, then return MAD/0.675, which scaling makes
         the statistic consistent with the standard deviation for an asymptotically large
         sample of Gaussian deviates (default False).</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/robust.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">134</span>
 <span class="normal">135</span>
@@ -19545,7 +19553,7 @@ undesirable property that their asymptotic standard deviation improves only as
 N^(-1/3) rather than the more usual N^(-1/2).  So it is not a very good idea to
 use them as location estimators.  They are really only included here for testing
 just how useless they are.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/robust.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">150</span>
 <span class="normal">151</span>
@@ -19703,7 +19711,7 @@ just how useless they are.</p>
 ("location" or "center").</x></p>
 <p>If (q1,q2,q3) are the quartiles (i.e., the 25%ile, median, and 75 %ile),
 the trimean is (q1+q3)/4 + q2/2.</p>
-<details class="quote">
+<details class="mkdocstrings-source">
 <summary>Source code in <code>mass2/mathstat/robust.py</code></summary>
 <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">121</span>
 <span class="normal">122</span>
@@ -19772,6 +19780,9 @@ the trimean is (q1+q3)/4 + q2/2.</p>
     <script>var base_url = "..";</script>
     <script src="../js/theme_extra.js"></script>
     <script src="../js/theme.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/katex.min.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/contrib/auto-render.min.js"></script>
+      <script src="../javascripts/katex.js"></script>
       <script src="../search/main.js"></script>
     <script>
         jQuery(function () {

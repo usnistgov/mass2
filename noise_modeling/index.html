@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://usnistgov.github.io/mass2/noise_modeling/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Noise modeling - Mass2</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../assets/_mkdocstrings.css" rel="stylesheet" />
+        <link href="https://unpkg.com/katex@0/dist/katex.min.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Noise modeling";
+        var mkdocs_page_input_path = "noise_modeling.md";
+        var mkdocs_page_url = "/mass2/noise_modeling/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Mass2
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../getting_started/">Getting started</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../demo_plot/">Demo plot</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Optimal filtering and related topics</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../filtering/">Optimal filtering</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Noise modeling</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#core-behavior">Core Behavior</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#matrix-free-whitening">Matrix-Free Whitening</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#key-feature-project_offset-constant-baseline-rejection">⚠️ Key Feature: project_offset (Constant Baseline Rejection)</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#how-it-works">How it works</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#practical-implications">Practical Implications</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#capabilities-and-methods">Capabilities and Methods</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#pulse-whitening-and-gls">Pulse Whitening and GLS</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#continuous-stream-whitening">Continuous Stream Whitening</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#diagnostics-and-storage">Diagnostics and Storage</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#diagnostic-plots-for-noise-models">Diagnostic plots for noise models</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#figure-header-summary">Figure Header Summary</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#panel-1-top-left-one-sided-power-spectral-density">Panel 1 (Top-Left): One-Sided Power Spectral Density</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#panel-2-top-right-noise-autocorrelation-lags-0-to-p-1">Panel 2 (Top-Right): Noise Autocorrelation (Lags 0 to \(p - 1\))</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#panel-3-bottom-left-burg-reflection-coefficient-selection">Panel 3 (Bottom-Left): Burg Reflection Coefficient Selection</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#panel-4-bottom-right-out-of-sample-whitened-residual-acf">Panel 4 (Bottom-Right): Out-of-Sample Whitened Residual ACF</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Fluorescence lines</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../fluorescence/">Atomic fluorescence</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../line_fitting/">Line fitting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../hci_lines_from_asd/">Highly-charged ion lines</a>
+                  </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../xray_efficiency_models/">X-ray efficiency models</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Digging deeper</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../LJHfiles/">LJH file format</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../docstrings/">Core docstrings</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../docstrings2/">Other docstrings</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../tests/">Testing</a>
+                  </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../about/">About</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Mass2</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Optimal filtering and related topics</li>
+      <li class="breadcrumb-item active">Noise modeling</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="arnoisewhitener-fast-matrix-free-arq-noise-modeling">ARNoiseWhitener: Fast, Matrix-Free AR(q) Noise Modeling</h1>
+<p><code>ARNoiseWhitener</code> is a high-performance, immutable data class designed to model stationary colored noise using an Autoregressive <span class="arithmatex">\(\text{AR}(q)\)</span> process and apply calibrated, matrix-free whitening to time-series pulses. It is optimized for microcalorimeter pulse records where the pulse length <span class="arithmatex">\(p\)</span> is much larger than the noise correlation length (e.g., <span class="arithmatex">\(p = 8000\)</span>, <span class="arithmatex">\(q \le 256\)</span>).</p>
+<h2 id="core-behavior">Core Behavior</h2>
+<ol>
+<li><strong>Pooled Burg Estimation</strong>: Fits an <span class="arithmatex">\(\text{AR}(q)\)</span> model by pooling reflection coefficients across multiple mean-subtracted training sequences.</li>
+<li><strong>Automatic Order Selection</strong>: Evaluates all orders up to <code>max_order</code> in a single pass and automatically truncates <span class="arithmatex">\(q\)</span> at the noise floor, ensuring the model does not overfit random sample fluctuations.</li>
+<li><strong>Cross-Validation &amp; Calibration</strong>: Automatically performs K-fold cross-validation (if <span class="arithmatex">\(N_{\text{seq}} \ge 2\)</span>) to calibrate the global variance scale (<span class="arithmatex">\(\alpha\)</span>) and verify out-of-sample whitened residual autocorrelation.</li>
+</ol>
+<h2 id="matrix-free-whitening">Matrix-Free Whitening</h2>
+<p>In standard Generalized Least Squares (GLS), whitening a pulse of length <span class="arithmatex">\(p\)</span> requires applying a dense <span class="arithmatex">\(p \times p\)</span> inverse Cholesky matrix <span class="arithmatex">\(L^{-1}\)</span>, requiring <span class="arithmatex">\(O(p^2)\)</span> operations and massive memory overhead.</p>
+<p><code>ARNoiseWhitener</code> completely avoids dense <span class="arithmatex">\(p \times p\)</span> matrices. It exploits the banded Toeplitz structure of the <span class="arithmatex">\(\text{AR}(q)\)</span> covariance:
+* <strong>For the first <span class="arithmatex">\(q\)</span> samples:</strong> It applies exact Levinson-Durbin step-down startup filters.
+* <strong>For all subsequent samples:</strong> It applies a fast causal FIR filter (<code>scipy.signal.lfilter</code>).</p>
+<p>This reduces the whitening complexity from <span class="arithmatex">\(O(p^2)\)</span> to <strong><span class="arithmatex">\(O(pq)\)</span></strong>, dropping the memory footprint from hundreds of megabytes to a few kilobytes per model.</p>
+<hr/>
+<h2 id="key-feature-project_offset-constant-baseline-rejection">⚠️ Key Feature: <code>project_offset</code> (Constant Baseline Rejection)</h2>
+<p>By default, <code>ARNoiseWhitener</code> is instantiated with <code>project_offset=True</code>. This is a critical feature that mathematically marginalizes out unknown, drifting constant baselines.</p>
+<h3 id="how-it-works">How it works</h3>
+<p>The noise_model implicitly applies a prior of <strong>infinite variance at DC</strong>. It precomputes the whitened constant vector <span class="arithmatex">\(\hat{w} = L^{-1}\mathbf{1}_p / \|L^{-1}\mathbf{1}_p\|\)</span> and projects it out of the whitened data using a rank-1 update:</p>
+<div class="arithmatex">\[ W y = \frac{1}{\sqrt{\alpha}} \left(I - \hat{w}\hat{w}^T\right) L^{-1} y \]</div>
+<h3 id="practical-implications">Practical Implications</h3>
+<ol>
+<li><strong>Absolute DC Invariance:</strong> Whitening <span class="arithmatex">\(y\)</span> and whitening <span class="arithmatex">\(y + 10^6\)</span> will yield the exact same result (up to floating-point roundoff). You do not need to explicitly baseline-subtract individual test pulses before whitening.</li>
+<li><strong>GLS Design Matrix Warning:</strong> <strong>Do not include a constant column of ones in your design matrix <span class="arithmatex">\(X\)</span>.</strong> Because <span class="arithmatex">\(W \mathbf{1}_p = \mathbf{0}\)</span>, adding a constant column will make your whitened design matrix <span class="arithmatex">\(WX\)</span> rank-deficient, and the Fisher Information Matrix <code>WX.T @ WX</code> will become singular (non-invertible).</li>
+<li><strong>Disabling the Feature:</strong> If you require DC sensitivity, instantiate with <code>project_offset=False</code>.</li>
+</ol>
+<hr/>
+<h2 id="capabilities-and-methods">Capabilities and Methods</h2>
+<h3 id="pulse-whitening-and-gls">Pulse Whitening and GLS</h3>
+<ul>
+<li><strong><code>whiten(y)</code></strong>: Whitens records of length <span class="arithmatex">\(p\)</span> using the exact <span class="arithmatex">\(L^{-1}\)</span> Cholesky factor and offset projection.</li>
+<li><strong><code>fit_linear_model(y, X)</code></strong>: Computes Generalized Least Squares (GLS) parameter estimates <span class="arithmatex">\(\hat{\beta}\)</span> and the calibrated parameter covariance matrix. Yields a noise-weighted optimal parameter vector with <span class="arithmatex">\(X\hat{\beta}\approx y\)</span>.</li>
+<li><strong><code>predict_parameter_cov(X)</code></strong>: Predicts the calibrated error covariance <span class="arithmatex">\(\widehat{\text{Cov}}(\hat{\beta}) = (W_X^T W_X)^{-1}\)</span> directly from the design matrix.</li>
+</ul>
+<h3 id="continuous-stream-whitening">Continuous Stream Whitening</h3>
+<ul>
+<li><strong><code>whiten_long(y, mode="toeplitz")</code></strong>: Whitens arbitrary-length arrays (<span class="arithmatex">\(M \ge p\)</span>).<ul>
+<li><code>mode="toeplitz"</code> applies a lower-triangular Toeplitz causal FIR filter, anchoring to <span class="arithmatex">\(y[0]\)</span> to avoid step-transients.</li>
+<li><code>mode="exact_ar"</code> applies the exact finite-window startup rows before transitioning to the FIR filter.</li>
+</ul>
+</li>
+</ul>
+<h3 id="diagnostics-and-storage">Diagnostics and Storage</h3>
+<ul>
+<li><strong><code>digest</code> attribute</strong>: Contains full PSDs (parametric and Welch), autocorrelations, and scalar metrics like spectral dynamic range and innovation standard deviation.</li>
+<li><strong><code>plot_digest()</code></strong>: Renders a 4-panel <code>matplotlib</code> figure for immediate visual validation of the fitted noise spectrum, ACF, order cutoff, and out-of-sample whiteness. See next section for details.</li>
+<li><strong>Parquet / Arrow IPC</strong>: The model supports atomic single-row (<code>save</code>, <code>load</code>) and multi-row (<code>save_many</code>, <code>load_all</code>) serialization to disk, perfectly preserving the <code>digest</code> and operator state for later analysis.</li>
+</ul>
+<h2 id="diagnostic-plots-for-noise-models">Diagnostic plots for noise models</h2>
+<p><code>ARNoiseWhitener.plot_digest()</code> generates a 2×2 diagnostic figure summarizing the fitted <span class="arithmatex">\(\text{AR}(q)\)</span> model, its spectral and correlation accuracy, the automatic order cutoff, and out-of-sample whitening performance.</p>
+<hr/>
+<h3 id="figure-header-summary">Figure Header Summary</h3>
+<p>The banner at the top reports four scalar checks:</p>
+<ul>
+<li>
+<p><strong><code>AR(q)</code> and <code>p</code>:</strong> The automatically chosen model order <span class="arithmatex">\(q\)</span> and target pulse window length <span class="arithmatex">\(p\)</span>.</p>
+</li>
+<li>
+<p><strong><code>RMS</code> (<span class="arithmatex">\(\sqrt{\gamma[0]}\)</span>):</strong> Total calibrated root-mean-square noise amplitude at the training sequence timescale.</p>
+</li>
+<li>
+<p><strong><code>Innov STD</code> (<span class="arithmatex">\(\sqrt{\alpha E_q}\)</span>):</strong> Irreducible one-step white-noise standard deviation remaining after full <span class="arithmatex">\(\text{AR}(q)\)</span> whitening. Comparing <code>RMS</code> to <code>Innov STD</code> tells you how much total noise energy is correlated (removable by whitening) versus irreducible white floor.</p>
+</li>
+<li>
+<p><strong><code>DynRange</code>:</strong> Ratio in dB between the maximum and minimum bins of the one-sided <span class="arithmatex">\(\text{AR}(q)\)</span> PSD. (Note: Because the one-sided convention doubles interior bins while leaving DC and Nyquist un-doubled, even perfectly flat white noise has a baseline dynamic range of <span class="arithmatex">\(10\log_{10}(2) \approx 3.01\text{ dB}\)</span>.)</p>
+</li>
+</ul>
+<hr/>
+<h3 id="panel-1-top-left-one-sided-power-spectral-density">Panel 1 (Top-Left): One-Sided Power Spectral Density</h3>
+<p><strong>What is plotted:</strong> The parametric <code>AR(q) Model PSD</code> (blue) overlaid on the empirical <code>Welch PSD (direct)</code> (gray, averaged across mean-subtracted training sequences with Hann windows of length <span class="arithmatex">\(\min(N_{\text{seq}}, p)\)</span> and 50% overlap), with a vertical red dashed line marking the pulse-window frequency <span class="arithmatex">\(f_s / p\)</span>.</p>
+<p><strong>Healthy fit:</strong> The smooth blue <span class="arithmatex">\(\text{AR}(q)\)</span> curve tracks down the center of the noisy gray Welch trace across all decades—capturing low-frequency roll-offs, resonance peaks, and narrowband notches without chasing random periodogram fluctuations.</p>
+<p><strong>Warning signs:</strong></p>
+<ul>
+<li>
+<p><em>Model misses sharp peaks or rounds off narrow notches:</em> <span class="arithmatex">\(q\)</span> is too small (or hit <code>max_order</code>), leaving insufficient poles to resolve steep spectral features.</p>
+</li>
+<li>
+<p><em>Spiky ripples in the blue curve not present in the Welch trace:</em> Overfitting from too few total training samples (<span class="arithmatex">\(N_{\text{seq}} \cdot L_{\text{seq}}\)</span>) relative to <code>max_order</code>.</p>
+</li>
+<li>
+<p><em>Roll-off below <span class="arithmatex">\(f_s / p\)</span>:</em> Expected artifact of per-sequence de-meaning; <code>project_offset=True</code> ensures that low-frequency mismatch does not bias length-<span class="arithmatex">\(p\)</span> pulse analyses.</p>
+</li>
+</ul>
+<hr/>
+<h3 id="panel-2-top-right-noise-autocorrelation-lags-0-to-p-1">Panel 2 (Top-Right): Noise Autocorrelation (Lags 0 to <span class="arithmatex">\(p - 1\)</span>)</h3>
+<p><strong>What is plotted:</strong> The calibrated model autocorrelation <span class="arithmatex">\(\rho[k] = \gamma[k] / \gamma[0]\)</span> out to <code>max_acf_lag</code> (default <span class="arithmatex">\(p - 1\)</span>), with a vertical orange dashed line at <code>Order cutoff q</code> whenever <span class="arithmatex">\(q \lt p\)</span>. Lags <span class="arithmatex">\(0 \dots q\)</span> come directly from the fitted Burg reflection coefficients, while lags <span class="arithmatex">\(k \gt q\)</span> are extrapolated via the Yule–Walker recurrence.</p>
+<p><strong>Healthy fit:</strong> Starts at <span class="arithmatex">\(\rho[0] = 1\)</span> and decays smoothly (or with damped oscillations matching resonance frequencies) toward zero, transitioning seamlessly across the vertical <code>q</code> line with no kink or sudden change in decay rate.</p>
+<ul>
+<li>
+<p><strong>Warning signs:</strong></p>
+</li>
+<li>
+<p><em><span class="arithmatex">\(\rho[k]\)</span> stays near <span class="arithmatex">\(1\)</span> across the entire window:</em> Training sequences are dominated by slow baseline drift over <code>sequence_length</code>.</p>
+</li>
+<li><em>Persistent undamped ringing past lag <span class="arithmatex">\(q\)</span>:</em> A pole sits very close to the unit circle (such as an un-removed narrowband mains line).</li>
+</ul>
+<hr/>
+<h3 id="panel-3-bottom-left-burg-reflection-coefficient-selection">Panel 3 (Bottom-Left): Burg Reflection Coefficient Selection</h3>
+<p><strong>What is plotted:</strong> The magnitude of the pooled reflection coefficients <span class="arithmatex">\(\vert{}\kappa_m\vert{}\)</span> across orders <span class="arithmatex">\(m = 1 \dots \text{max\_order}\)</span> (green, log scale), compared against the white-noise standard deviation floor <span class="arithmatex">\(1/\sqrt{N_{\text{eff}}}\)</span> (gray dotted line) and the <span class="arithmatex">\(3.6\sigma\)</span> spike threshold (red dashed line), with a vertical dash-dot orange line at <code>Selected q</code>.</p>
+<p><strong>Healthy fit:</strong> <span class="arithmatex">\(\vert{}\kappa_m\vert{}\)</span> starts well above the red line at low orders (capturing broadband slope and low-pass poles), decays downward—possibly with periodic lobes from narrowband notches—and settles into a flat band hovering around <span class="arithmatex">\(1/\sqrt{N_{\text{eff}}}\)</span>, with <code>Selected q</code> placed right where the curve enters that noise floor.</p>
+<p><strong>Warning signs:</strong></p>
+<ul>
+<li>
+<p><em><code>Selected q</code> pegged at <code>max_order</code> (far right edge):</em> <span class="arithmatex">\(\vert{}\kappa_m\vert{}\)</span> has not yet decayed into the noise floor by <span class="arithmatex">\(m = 256\)</span>, indicating either ultra-sharp spectral notches (ring-down longer than 256 samples) or transient glitches/outliers in the training sequences.</p>
+</li>
+<li>
+<p><em><code>Selected q = 1</code> on visibly colored noise:</em> Either the noise is genuinely white, or the training dataset is too short (making <span class="arithmatex">\(1/\sqrt{N_{\text{eff}}}\)</span> too high to detect weak high-order structure).</p>
+</li>
+</ul>
+<hr/>
+<h3 id="panel-4-bottom-right-out-of-sample-whitened-residual-acf">Panel 4 (Bottom-Right): Out-of-Sample Whitened Residual ACF</h3>
+<p><strong>What is plotted:</strong> The sample autocorrelation <span class="arithmatex">\(\rho_{\text{white}}[k]\)</span> (<span class="arithmatex">\(k \ge 1\)</span>, purple) of held-out cross-validation windows after passing through <code>whiten()</code>, overlaid on the shaded green 95% white-noise confidence band <span class="arithmatex">\(\pm 2 / \sqrt{M(p - 1)}\)</span>.</p>
+<p><strong>Healthy fit:</strong> This is the primary pass/fail check of the entire pipeline. <span class="arithmatex">\(\rho_{\text{white}}[k]\)</span> fluctuates randomly around zero with roughly 95% of lags inside the green shaded band and no coherent structure.</p>
+<p><strong>Warning signs:</strong></p>
+<ul>
+<li>
+<p><em>Damped oscillations or spikes extending outside the green band:</em> Residual correlation left behind by an under-resolved peak or notch (check Panel 1 and Panel 3 to see if <code>max_order</code> capped <code>selected_order</code> too early).</p>
+</li>
+<li>
+<p><em>Smooth non-zero curve across all lags:</em> Non-stationary baseline drift or steps inside individual length-<span class="arithmatex">\(p\)</span> windows that a single constant-offset projection (<code>project_offset=True</code>) cannot fully remove.</p>
+</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../filtering/" class="btn btn-neutral float-left" title="Optimal filtering"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../fluorescence/" class="btn btn-neutral float-right" title="Atomic fluorescence">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../filtering/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../fluorescence/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/katex.min.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/contrib/auto-render.min.js"></script>
+      <script src="../javascripts/katex.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

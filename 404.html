@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/mass2/css/theme_extra.css" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
         <link href="/mass2/assets/_mkdocstrings.css" rel="stylesheet" />
+        <link href="https://unpkg.com/katex@0/dist/katex.min.css" rel="stylesheet" />
     
     <!--[if lt IE 9]>
       <script src="/mass2/js/html5shiv.min.js"></script>
@@ -45,9 +46,12 @@
                 <li class="toctree-l1"><a class="reference internal" href="/mass2/demo_plot/">Demo plot</a>
                 </li>
               </ul>
+              <p class="caption"><span class="caption-text">Optimal filtering and related topics</span></p>
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="/mass2/filtering/">Optimal filtering</a>
-                </li>
+                  <li class="toctree-l1"><a class="reference internal" href="/mass2/filtering/">Optimal filtering</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="/mass2/noise_modeling/">Noise modeling</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Fluorescence lines</span></p>
               <ul>
@@ -55,7 +59,7 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="/mass2/line_fitting/">Line fitting</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="/mass2/hci_lines_from_asd/">Highly-charge ion lines</a>
+                  <li class="toctree-l1"><a class="reference internal" href="/mass2/hci_lines_from_asd/">Highly-charged ion lines</a>
                   </li>
               </ul>
               <ul>
@@ -135,6 +139,9 @@
     <script>var base_url = "/mass2/";</script>
     <script src="/mass2/js/theme_extra.js"></script>
     <script src="/mass2/js/theme.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/katex.min.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/contrib/auto-render.min.js"></script>
+      <script src="/mass2/javascripts/katex.js"></script>
       <script src="/mass2/search/main.js"></script>
     <script>
         jQuery(function () {

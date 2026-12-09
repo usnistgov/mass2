@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="../css/theme_extra.css" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
         <link href="../assets/_mkdocstrings.css" rel="stylesheet" />
+        <link href="https://unpkg.com/katex@0/dist/katex.min.css" rel="stylesheet" />
     
       <script>
         // Current page data
@@ -52,9 +53,12 @@
                 <li class="toctree-l1"><a class="reference internal" href="../demo_plot/">Demo plot</a>
                 </li>
               </ul>
+              <p class="caption"><span class="caption-text">Optimal filtering and related topics</span></p>
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../filtering/">Optimal filtering</a>
-                </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../filtering/">Optimal filtering</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../noise_modeling/">Noise modeling</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Fluorescence lines</span></p>
               <ul>
@@ -62,7 +66,7 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../line_fitting/">Line fitting</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../hci_lines_from_asd/">Highly-charge ion lines</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../hci_lines_from_asd/">Highly-charged ion lines</a>
                   </li>
               </ul>
               <ul>
@@ -278,6 +282,9 @@ Total Samples: 1024
     <script>var base_url = "..";</script>
     <script src="../js/theme_extra.js"></script>
     <script src="../js/theme.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/katex.min.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/contrib/auto-render.min.js"></script>
+      <script src="../javascripts/katex.js"></script>
       <script src="../search/main.js"></script>
     <script>
         jQuery(function () {

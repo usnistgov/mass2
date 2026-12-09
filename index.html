@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="css/theme_extra.css" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
         <link href="assets/_mkdocstrings.css" rel="stylesheet" />
+        <link href="https://unpkg.com/katex@0/dist/katex.min.css" rel="stylesheet" />
     
       <script>
         // Current page data
@@ -46,6 +47,10 @@
     <li class="toctree-l2"><a class="reference internal" href="#overview-of-mass-2">Overview of Mass 2</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#major-concepts">Major concepts</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#regenerating-documentation">Regenerating documentation</a>
+    </li>
+        </ul>
     </li>
     </ul>
                 </li>
@@ -58,9 +63,12 @@
                 <li class="toctree-l1"><a class="reference internal" href="demo_plot/">Demo plot</a>
                 </li>
               </ul>
+              <p class="caption"><span class="caption-text">Optimal filtering and related topics</span></p>
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="filtering/">Optimal filtering</a>
-                </li>
+                  <li class="toctree-l1"><a class="reference internal" href="filtering/">Optimal filtering</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="noise_modeling/">Noise modeling</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Fluorescence lines</span></p>
               <ul>
@@ -68,7 +76,7 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="line_fitting/">Line fitting</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="hci_lines_from_asd/">Highly-charge ion lines</a>
+                  <li class="toctree-l1"><a class="reference internal" href="hci_lines_from_asd/">Highly-charged ion lines</a>
                   </li>
               </ul>
               <ul>
@@ -143,6 +151,13 @@
 <li><a href="https://lmfit.github.io/lmfit-py/">LMFIT</a>. Convenient non-linear curve fitting.</li>
 </ol>
 <p>A particularly important change is that Mass 2 leverages Pola.rs for data organization. Therefore, for a critical portion of the code, the larger open-source software community provides the documentation, bug fixes, and testing.</p>
+<h3 id="regenerating-documentation">Regenerating documentation</h3>
+<pre><code class="language-bash"># To serve a local copy on port 8000 at `localhost:8000/mass2`
+mkdocs serve
+
+# To build and deploy a copy to https://usnistgov.github.io/mass2/
+mkdocs gh-deploy
+</code></pre>
               
             </div>
           </div><footer>
@@ -179,6 +194,9 @@
     <script>var base_url = ".";</script>
     <script src="js/theme_extra.js"></script>
     <script src="js/theme.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/katex.min.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/contrib/auto-render.min.js"></script>
+      <script src="javascripts/katex.js"></script>
       <script src="search/main.js"></script>
     <script>
         jQuery(function () {
@@ -191,5 +209,5 @@
 
 <!--
 MkDocs version : 1.6.1
-Build Date UTC : 2026-11-18 18:29:24.223580+00:00
+Build Date UTC : 2026-12-09 04:15:35.186138+00:00
 -->
