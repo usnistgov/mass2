@@ -187,7 +187,7 @@ def translate_external_trigger(args: argparse.Namespace) -> None:
     df.write_parquet(parquet_path)
 
 
-def copy_experiment_state(base_dir: Path, output: Path) -> None:
+def copy_experiment_state(base_dir: Path | str, output: Path | str) -> None:
     """Copy experiment state text files from the input directory to the output directory.
 
     Parameters
@@ -197,7 +197,7 @@ def copy_experiment_state(base_dir: Path, output: Path) -> None:
     output : Path
         The output directory where the files will be copied.
     """
-    state_files = base_dir.glob("*_experiment_state.txt")
+    state_files = Path(base_dir).glob("*_experiment_state.txt")
     for sf in state_files:
         shutil.copy(sf, output)
 
