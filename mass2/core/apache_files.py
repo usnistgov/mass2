@@ -1,5 +1,4 @@
 import argparse
-import functools
 import glob
 import numpy as np
 import os
@@ -10,9 +9,9 @@ import pyarrow.parquet as pq
 import re
 import shutil
 import time
+from abc import ABC
+from collections.abc import Iterable
 from pathlib import Path
-from dataclasses import dataclass
-from collections.abc import Iterable, Generator
 
 from .ljhutil import filename_glob_expand
 from .ljhfiles import LJHFile
@@ -34,106 +33,356 @@ See especially the script `ljh2arrow`
 """
 
 
-@dataclass(frozen=True)
-class PulseDataFromArrow(PulseDataFramer):
-    """PulseDataFramer for Arrow IPC Feather files"""
+def _validate_channel_filter(lf: pl.LazyFrame, chan_col: str, chan_num: int | None) -> pl.LazyFrame:
+    """Filter a LazyFrame to an exact integer match on `chan_col` when `chan_num` is given."""
+    if chan_num is None:
+        return lf
+    if isinstance(chan_num, bool) or not isinstance(chan_num, int):
+        raise TypeError(f"chan_num must be an int or None, got {type(chan_num).__name__}")
+    schema = lf.collect_schema()
+    if chan_col not in schema:
+        raise KeyError(f"Channel column {chan_col!r} not found in schema {list(schema.keys())}")
+    dtype = schema[chan_col]
+    if not dtype.is_integer():
+        raise TypeError(f"Expected integer dtype for {chan_col!r}, got {dtype}")
+    return lf.filter(pl.col(chan_col) == pl.lit(chan_num, dtype=dtype))
 
-    lf: pl.LazyFrame
-    path: Path
 
-    @property
-    def df(self) -> pl.DataFrame:
-        """Instantiate all data in the IPC Feather file as a DataFrame
+class ArrowFile(PulseDataFramer, ABC):
+    """Base PulseDataFramer for reading raw pulses from Arrow IPC Feather or Stream files.
 
-        Returns
-        -------
-        pl.DataFrame
-            The full contents of the lazy frame
-        """
-        return self.lf.collect()
+    This abstract base class is the parent of both:
+    * ArrowFeatherFile: for reading Arrow IPC Feather files using Polars LazyFrame scanning
+    * ArrowStreamFile: for reading Arrow IPC Stream files by loading the entire file into memory and filtering via Polars LazyFrame
 
-    @functools.cached_property
-    def npulses(self) -> int:
-        return self.df.select(pl.len()).item()
+    Usual usage will be `file = mass2.core.apache_files.ArrowFile.open(path, chan_num=chan_num)` to
+    get an instance of either `ArrowFeatherFile` or `ArrowStreamFile`, depending on the file type.
+    The file type is NOT inferred from the file extension, but by opening and looking for the Feather
+    file magic string b"ARROW1".
+    """
 
-    def iterate_raw_pulses(self, chunksize: int, extra_fields: Iterable[str] = []) -> Generator[pl.DataFrame]:
-        """Yield successive chunks of `chunksize` raw pulses each, covering the whole source in order.
-        These chunks are memory mapped to the underlying Arrows file."""
-        df = self.df
-        try:
-            for i in range(0, self.npulses, chunksize):
-                yield df[i : i + chunksize]
-        finally:
-            del df
-
-    def load_raw_chunk(self, start: int, stop: int, step: int = 1, extra_fields: Iterable[str] = []) -> pl.DataFrame:
-        stop = min(stop, self.npulses)
-        s = slice(start, stop, step)
-        return self.df[s].select("pulse")
-
-    def load_raw_pulse(self, id: int, extra_fields: Iterable[str] = []) -> pl.DataFrame:
-        """Load a single raw pulse
-
-        Parameters
-        ----------
-        id : int
-            Pulse number to read
-        extra_fields : Iterable[str], optional
-            Additional fields to read from the raw data, by default []
-
-        Returns
-        -------
-        pl.DataFrame
-            A one-row data frame containing the requested pulse
-        """
-        return self.df.select("pulse").slice(id, 1)
-
-    def load_raw_pulses(self, ids: Iterable[int], extra_fields: Iterable[str] = []) -> pl.DataFrame:
-        """Load multiple raw pulses
-
-        Parameters
-        ----------
-        ids : Iterable[int]
-            Pulse numbers to read
-        extra_fields : Iterable[str], optional
-            Additional fields to read from the raw data, by default []
-
-        Returns
-        -------
-        pl.DataFrame
-            A data frame containing the requested pulses
-        """
-        return self.df.select("pulse").with_row_index("idx").filter(pl.col("idx").is_in(list(ids)))
-
-    def load_timing(self) -> pl.DataFrame:
-        """Load the timing information from a raw data Arrows file.
-
-        Specifically, drop the pulse record column, and return *a copy* of the rest of
-        the information. Does not generate a memory map or leave a file open.
-
-        Returns
-        -------
-        pl.DataFrame
-            A copy of the raw timing information, but no pulse records.
-        """
-        return self.lf.drop("pulse").collect()
-
-    @classmethod
-    def open(cls, path: str | Path) -> "PulseDataFromArrow":
-        """Open a new Arrow IPC file
+    def __init__(
+        self,
+        path: str | Path,
+        chan_num: int | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+    ) -> None:
+        """Initialize an ArrowFile reader configuration.
 
         Parameters
         ----------
         path : str | Path
-            _description_
+            Path to the Arrow IPC file.
+        chan_num : int | None, optional
+            Exact integer channel number to select, or ``None`` for all rows,
+            by default ``None``.
+        chan_col : str, optional
+            Column name holding channel numbers, by default ``"channel_number"``.
+        pulse_col : str, optional
+            Column name holding pulse records, by default ``"pulse"``.
+        """
+        self.path = Path(path)
+        self.chan_num = chan_num
+        self.chan_col = chan_col
+        self.pulse_col = pulse_col
+
+    @classmethod
+    def open(
+        cls,
+        path: str | Path,
+        chan_num: int | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+    ) -> "ArrowFile":
+        """Open an Arrow IPC file and return an appropriate ``ArrowFile`` instance.
+
+        Inspects the file header to distinguish Arrow IPC Feather (file) format
+        from Arrow IPC Stream format and returns the matching subclass.
+
+        Parameters
+        ----------
+        path : str | Path
+            Path to the Arrow IPC Feather or Stream file.
+        chan_num : int | None, optional
+            Exact integer channel number to select, or ``None`` for all rows,
+            by default ``None``.
+        chan_col : str, optional
+            Column name holding channel numbers, by default ``"channel_number"``.
+        pulse_col : str, optional
+            Column name holding pulse records, by default ``"pulse"``.
 
         Returns
         -------
-        PulseDataFromArrow
-            _description_
+        ArrowFile
+            An ``ArrowFeatherFile`` or ``ArrowStreamFile`` instance configured
+            for ``path``.
         """
-        lf = pl.scan_ipc(path)
-        return cls(lf, Path(path))
+        p = Path(path)
+        with p.open("rb") as f:
+            magic = f.read(6)
+        if magic == b"ARROW1":
+            return ArrowFeatherFile(p, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
+        return ArrowStreamFile(p, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
+
+    def _select_columns(self, df: pl.DataFrame, extra_fields: Iterable[str]) -> pl.DataFrame:
+        """Select the pulse column and any requested extra fields from a DataFrame.
+
+        Parameters
+        ----------
+        df : pl.DataFrame
+            Source DataFrame containing pulse and metadata columns.
+        extra_fields : Iterable[str]
+            Additional column names to include alongside ``self.pulse_col``.
+
+        Returns
+        -------
+        pl.DataFrame
+            DataFrame containing ``self.pulse_col`` followed by ``extra_fields``.
+
+        Raises
+        ------
+        KeyError
+            If any requested column is missing from ``df``.
+        """
+        extras = list(extra_fields)
+        cols = [self.pulse_col, *extras]
+        missing = [c for c in cols if c not in df.columns]
+        if missing:
+            raise KeyError(f"Columns not found in {self.path}: {missing}")
+        return df.select(cols)
+
+
+class ArrowFeatherFile(ArrowFile):
+    """PulseDataFramer implementation for Arrow IPC Feather (file) format.
+
+    Uses Polars lazy scanning (``pl.scan_ipc``) to apply exact integer channel
+    filtering and column projection over indexed pulse records.
+    """
+
+    def __init__(
+        self,
+        path: str | Path,
+        chan_num: int | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+    ) -> None:
+        """Initialize a Feather-backed ``ArrowFile`` and evaluate pulse count.
+
+        Parameters
+        ----------
+        path : str | Path
+            Path to the Arrow IPC Feather file.
+        chan_num : int | None, optional
+            Exact integer channel number to select, or ``None`` for all rows,
+            by default ``None``.
+        chan_col : str, optional
+            Column name holding channel numbers, by default ``"channel_number"``.
+        pulse_col : str, optional
+            Column name holding pulse records, by default ``"pulse"``.
+        """
+        super().__init__(path=path, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
+        self._lf: pl.LazyFrame = _validate_channel_filter(pl.scan_ipc(self.path), self.chan_col, self.chan_num)
+        self._npulses: int = int(self._lf.select(pl.len()).collect().item())
+
+    @property
+    def npulses(self) -> int:
+        """Total number of available pulses after any channel filtering."""
+        return self._npulses
+
+    def load_raw_chunk(self, start: int, stop: int, step: int = 1, extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        """Load a strided slice of raw pulses as a Polars DataFrame.
+
+        Parameters
+        ----------
+        start : int
+            Starting pulse index (inclusive).
+        stop : int
+            Ending pulse index (exclusive), clamped to ``self.npulses``.
+        step : int, optional
+            Step between pulse indices, by default ``1``.
+        extra_fields : Iterable[str], optional
+            Additional column names to include alongside ``self.pulse_col``,
+            by default ``[]``.
+
+        Returns
+        -------
+        pl.DataFrame
+            DataFrame containing the requested slice of pulses.
+        """
+        stop = min(stop, self.npulses)
+        if start >= stop or (step > 0 and start >= self.npulses):
+            return self._select_columns(self._lf.limit(0).collect(), extra_fields)
+        df = self._lf.slice(start, max(stop - start, 0)).collect()
+        if step != 1:
+            df = df[slice(0, len(df), step)]
+        return self._select_columns(df, extra_fields)
+
+    def load_raw_pulse(self, id: int, extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        """Load a single raw pulse by index as a one-row Polars DataFrame.
+
+        Parameters
+        ----------
+        id : int
+            Zero-based pulse index within the filtered pulses.
+        extra_fields : Iterable[str], optional
+            Additional column names to include alongside ``self.pulse_col``,
+            by default ``[]``.
+
+        Returns
+        -------
+        pl.DataFrame
+            One-row DataFrame for pulse ``id``.
+
+        Raises
+        ------
+        IndexError
+            If ``id`` is outside ``0 <= id < self.npulses``.
+        """
+        if id < 0 or id >= self.npulses:
+            raise IndexError(f"Pulse index {id} out of range for {self.npulses} pulses")
+        df = self._lf.slice(id, 1).collect()
+        return self._select_columns(df, extra_fields)
+
+    def load_raw_pulses(self, ids: Iterable[int], extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        """Load multiple raw pulses in the exact order of ``ids``.
+
+        Parameters
+        ----------
+        ids : Iterable[int]
+            Zero-based pulse indices to retrieve (duplicates and out-of-order
+            indices are preserved).
+        extra_fields : Iterable[str], optional
+            Additional column names to include alongside ``self.pulse_col``,
+            by default ``[]``.
+
+        Returns
+        -------
+        pl.DataFrame
+            DataFrame containing the requested pulses in order.
+        """
+        id_list = [int(i) for i in ids]
+        if not id_list:
+            return self._select_columns(self._lf.limit(0).collect(), extra_fields)
+        # Collect only needed columns via LazyFrame, then gather in exact requested order (preserving duplicates).
+        cols = list(dict.fromkeys([self.pulse_col, *extra_fields]))
+        df = self._lf.select(cols).collect()
+        idx_arr = np.asarray(id_list, dtype=np.int64)
+        return df[idx_arr]
+
+
+class ArrowStreamFile(ArrowFile):
+    """PulseDataFramer implementation for Arrow IPC Stream format.
+
+    Reads record batches from an Arrow IPC stream, applies exact integer channel
+    filtering via a Polars ``LazyFrame``, and serves slices or indexed pulses."""
+
+    def __init__(
+        self,
+        path: str | Path,
+        chan_num: int | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+    ) -> None:
+        """Initialize a stream-backed ``ArrowFile`` and apply channel filtering.
+
+        Parameters
+        ----------
+        path : str | Path
+            Path to the Arrow IPC Stream file.
+        chan_num : int | None, optional
+            Exact integer channel number to select, or ``None`` for all rows,
+            by default ``None``.
+        chan_col : str, optional
+            Column name holding channel numbers, by default ``"channel_number"``.
+        pulse_col : str, optional
+            Column name holding pulse records, by default ``"pulse"``.
+        """
+        super().__init__(path=path, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
+        with pa.memory_map(str(self.path), "r") as source:
+            table = ipc.open_stream(source).read_all()
+        df = pl.from_arrow(table)
+        if not isinstance(df, pl.DataFrame):
+            raise TypeError(f"Expected Polars DataFrame from Arrow table, got {type(df).__name__}")
+        lf = _validate_channel_filter(df.lazy(), self.chan_col, self.chan_num)
+        self._df: pl.DataFrame = lf.collect()
+
+    @property
+    def npulses(self) -> int:
+        """Total number of available pulses after any channel filtering."""
+        return self._df.height
+
+    def load_raw_chunk(self, start: int, stop: int, step: int = 1, extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        """Load a strided slice of raw pulses as a Polars DataFrame.
+
+        Parameters
+        ----------
+        start : int
+            Starting pulse index (inclusive).
+        stop : int
+            Ending pulse index (exclusive), clamped to ``self.npulses``.
+        step : int, optional
+            Step between pulse indices, by default ``1``.
+        extra_fields : Iterable[str], optional
+            Additional column names to include alongside ``self.pulse_col``,
+            by default ``[]``.
+
+        Returns
+        -------
+        pl.DataFrame
+            DataFrame containing the requested slice of pulses.
+        """
+        stop = min(stop, self.npulses)
+        sliced = self._df[slice(start, stop, step)]
+        return self._select_columns(sliced, extra_fields)
+
+    def load_raw_pulse(self, id: int, extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        """Load a single raw pulse by index as a one-row Polars DataFrame.
+
+        Parameters
+        ----------
+        id : int
+            Zero-based pulse index within the filtered pulses.
+        extra_fields : Iterable[str], optional
+            Additional column names to include alongside ``self.pulse_col``,
+            by default ``[]``.
+
+        Returns
+        -------
+        pl.DataFrame
+            One-row DataFrame for pulse ``id``.
+
+        Raises
+        ------
+        IndexError
+            If ``id`` is outside ``0 <= id < self.npulses``.
+        """
+        if id < 0 or id >= self.npulses:
+            raise IndexError(f"Pulse index {id} out of range for {self.npulses} pulses")
+        return self._select_columns(self._df.slice(id, 1), extra_fields)
+
+    def load_raw_pulses(self, ids: Iterable[int], extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        """Load multiple raw pulses in the exact order of ``ids``.
+
+        Parameters
+        ----------
+        ids : Iterable[int]
+            Zero-based pulse indices to retrieve (duplicates and out-of-order
+            indices are preserved).
+        extra_fields : Iterable[str], optional
+            Additional column names to include alongside ``self.pulse_col``,
+            by default ``[]``.
+
+        Returns
+        -------
+        pl.DataFrame
+            DataFrame containing the requested pulses in order.
+        """
+        id_list = [int(i) for i in ids]
+        if not id_list:
+            return self._select_columns(self._df.clear(), extra_fields)
+        idx_arr = np.asarray(id_list, dtype=np.int64)
+        return self._select_columns(self._df[idx_arr], extra_fields)
 
 
 def translate_external_trigger(args: argparse.Namespace) -> None:
