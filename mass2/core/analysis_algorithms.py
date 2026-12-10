@@ -528,9 +528,9 @@ def time_drift_correct(  # noqa: PLR0914
         pcopy[i] = param_i
         return 1 + pcopy @ basis
 
-    def cost1(pi: float, i: int, param: NDArray, y: NDArray, w: float, basis: NDArray) -> float:
+    def cost1(param_i: float, i: int, param: NDArray, y: NDArray, w: float, basis: NDArray) -> float:
         "The cost function (spectral entropy), with one parameter pi varied, others fixed."
-        return laplace_entropy(y * model1(pi, i, param, basis), w=w)
+        return laplace_entropy(y * model1(param_i, i, param, basis), w=w)
 
     param = np.zeros(ndeg, dtype=float)
     xnorm = np.asarray(normalize(time), dtype=float)

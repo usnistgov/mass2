@@ -58,17 +58,18 @@ def get_or_create_signing_key(key_path: str | Path | None = None) -> bytes:
     if path.exists():
         return path.read_bytes()
 
+    # Key file didn't exist. Create key and key file (testing for a race condition).
     path.parent.mkdir(parents=True, exist_ok=True)
     key = secrets.token_bytes(32)
 
     try:  # ruff: ignore[too-many-statements-in-try-clause]
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        try:
-            os.write(fd, key)
-        finally:
-            os.close(fd)
     except FileExistsError:
         return path.read_bytes()
+    try:
+        os.write(fd, key)
+    finally:
+        os.close(fd)
     return key
 
 

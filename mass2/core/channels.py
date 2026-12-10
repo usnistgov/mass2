@@ -90,6 +90,11 @@ class Channels:
         assert len(self.channels) > 0, "channels must be non-empty"
         return self.channels[min(self.channels)]
 
+    @property
+    def file_prefix(self) -> str:
+        """A representative data source's file prefix, everything before the _chanXYZ.suffix"""
+        return self.ch0.file_prefix
+
     def with_more_channels(self, more: "Channels") -> "Channels":
         """Return a Channels object with additional Channels in it.
         New channels with the same number will overrule existing ones.
@@ -892,7 +897,8 @@ class Channels:
         Parameters
         ----------
         zip_path : Path | str
-            Directory to save work in. If it doesn't exist, its parent should.
+            File to save work in. If it doesn't exist, its parent should. If it is a directory, the filename defaults to
+            "analysis_savefile.zip". If its suffix is not ".zip", the suffix will be changed to ".zip".
         overwrite : bool, optional
             If `zip_path` exists, whether to overwrite it, by default False
         trim_debug : bool, optional
@@ -901,7 +907,10 @@ class Channels:
             Whether to make the save file smaller at the cost of reduced information avaialble when the ljh files are
             not available, eg when loading on another computer.
         """
+        DEFAULT_ZIPNAME = "analysis_savefile.zip"
         zip_path = pathlib.Path(zip_path)
+        if zip_path.is_dir():
+            zip_path /= DEFAULT_ZIPNAME
         if zip_path.suffix.lower() != ".zip":
             zip_path = zip_path.with_name(zip_path.name + ".zip")
 
