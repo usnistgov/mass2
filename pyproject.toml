@@ -72,10 +72,11 @@ Issues = "https://github.com/usnistgov/mass2/issues"
 [project.scripts]
 ljh_merge = "mass2.core.ljhutil:main_ljh_merge"
 ljh_truncate = "mass2.core.ljhutil:main_ljh_truncate"
+massassin = "mass2.core.massassin:main_massassin"
+madcow = "mass2.core.madcow:main_madcow"
 mass2-ipython = "mass2.core.mass2main:main"
 mass2-marimo = "mass2.core.mass2notebook:main"
 mass2-examples = "mass2.core.misc:launch_examples"
-
 
 [build-system]
 requires = ["setuptools>=61", "setuptools_scm>=8", "wheel", "numpy>=1.14"]
