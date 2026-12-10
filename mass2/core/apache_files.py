@@ -9,15 +9,17 @@ import pyarrow.parquet as pq
 import re
 import shutil
 import time
+import tzlocal
+
 from abc import ABC
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .ljhutil import filename_glob_expand
 from .ljhfiles import LJHFile
 from .misc import PulseDataFramer
 
-import tzlocal
 
 _local_timezone_name = tzlocal.get_localzone_name()
 
@@ -29,12 +31,12 @@ Also, functions to translate NIST LJH file format into a new format based on:
 - Apache Parquet (for compression and long-term archiving)
 - Apache Arrow (for hot analysis of new pulse data)
 
-See especially the script `ljh2arrow`
+See especially the scripts `ljh2arrow` `arrow2parquet` and `parquet2arrow`
 """
 
 
 def _validate_channel_filter(lf: pl.LazyFrame, chan_col: str, chan_num: int | None) -> pl.LazyFrame:
-    """Filter a LazyFrame to an exact integer match on `chan_col` when `chan_num` is given."""
+    """Filter a Polars LazyFrame to an exact integer match on ``chan_col`` when ``chan_num`` is given."""
     if chan_num is None:
         return lf
     if isinstance(chan_num, bool) or not isinstance(chan_num, int):
@@ -48,8 +50,9 @@ def _validate_channel_filter(lf: pl.LazyFrame, chan_col: str, chan_num: int | No
     return lf.filter(pl.col(chan_col) == pl.lit(chan_num, dtype=dtype))
 
 
+@dataclass(frozen=True)
 class ArrowFile(PulseDataFramer, ABC):
-    """Base PulseDataFramer for reading raw pulses from Arrow IPC Feather or Stream files.
+    """Base frozen-dataclass PulseDataFramer for reading raw pulses from Arrow IPC files.
 
     This abstract base class is the parent of both:
     * ArrowFeatherFile: for reading Arrow IPC Feather files using Polars LazyFrame scanning
@@ -61,31 +64,10 @@ class ArrowFile(PulseDataFramer, ABC):
     file magic string b"ARROW1".
     """
 
-    def __init__(
-        self,
-        path: str | Path,
-        chan_num: int | None = None,
-        chan_col: str = "channel_number",
-        pulse_col: str = "pulse",
-    ) -> None:
-        """Initialize an ArrowFile reader configuration.
-
-        Parameters
-        ----------
-        path : str | Path
-            Path to the Arrow IPC file.
-        chan_num : int | None, optional
-            Exact integer channel number to select, or ``None`` for all rows,
-            by default ``None``.
-        chan_col : str, optional
-            Column name holding channel numbers, by default ``"channel_number"``.
-        pulse_col : str, optional
-            Column name holding pulse records, by default ``"pulse"``.
-        """
-        self.path = Path(path)
-        self.chan_num = chan_num
-        self.chan_col = chan_col
-        self.pulse_col = pulse_col
+    path: Path
+    chan_num: int | None = None
+    chan_col: str = "channel_number"
+    pulse_col: str = "pulse"
 
     @classmethod
     def open(
@@ -95,10 +77,10 @@ class ArrowFile(PulseDataFramer, ABC):
         chan_col: str = "channel_number",
         pulse_col: str = "pulse",
     ) -> "ArrowFile":
-        """Open an Arrow IPC file and return an appropriate ``ArrowFile`` instance.
+        """Open an Arrow IPC Feather or Stream file and return the matching ``ArrowFile`` subclass.
 
-        Inspects the file header to distinguish Arrow IPC Feather (file) format
-        from Arrow IPC Stream format and returns the matching subclass.
+        Inspects the file header magic bytes to distinguish Feather (IPC file format,
+        starting with ``b"ARROW1"``) from Arrow IPC Stream format.
 
         Parameters
         ----------
@@ -115,75 +97,53 @@ class ArrowFile(PulseDataFramer, ABC):
         Returns
         -------
         ArrowFile
-            An ``ArrowFeatherFile`` or ``ArrowStreamFile`` instance configured
-            for ``path``.
+            An ``ArrowFeatherFile`` or ``ArrowStreamFile`` instance.
         """
         p = Path(path)
         with p.open("rb") as f:
             magic = f.read(6)
         if magic == b"ARROW1":
-            return ArrowFeatherFile(p, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
-        return ArrowStreamFile(p, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
+            return ArrowFeatherFile(path=p, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
+        return ArrowStreamFile(path=p, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
 
     def _select_columns(self, df: pl.DataFrame, extra_fields: Iterable[str]) -> pl.DataFrame:
-        """Select the pulse column and any requested extra fields from a DataFrame.
-
-        Parameters
-        ----------
-        df : pl.DataFrame
-            Source DataFrame containing pulse and metadata columns.
-        extra_fields : Iterable[str]
-            Additional column names to include alongside ``self.pulse_col``.
-
-        Returns
-        -------
-        pl.DataFrame
-            DataFrame containing ``self.pulse_col`` followed by ``extra_fields``.
-
-        Raises
-        ------
-        KeyError
-            If any requested column is missing from ``df``.
-        """
-        extras = list(extra_fields)
-        cols = [self.pulse_col, *extras]
+        """Select ``self.pulse_col`` and any requested ``extra_fields`` from ``df``."""
+        cols = list(dict.fromkeys([self.pulse_col, *extra_fields]))
         missing = [c for c in cols if c not in df.columns]
         if missing:
             raise KeyError(f"Columns not found in {self.path}: {missing}")
         return df.select(cols)
 
 
+@dataclass(frozen=True)
 class ArrowFeatherFile(ArrowFile):
-    """PulseDataFramer implementation for Arrow IPC Feather (file) format.
+    """Frozen-dataclass PulseDataFramer for Arrow IPC Feather (file) format.
 
     Uses Polars lazy scanning (``pl.scan_ipc``) to apply exact integer channel
     filtering and column projection over indexed pulse records.
+
+    Parameters
+    ----------
+    path : Path
+        Path to the Arrow IPC Feather file.
+    chan_num : int | None, optional
+        Exact integer channel number to select, or ``None`` for all rows,
+        by default ``None``.
+    chan_col : str, optional
+        Column name holding channel numbers, by default ``"channel_number"``.
+    pulse_col : str, optional
+        Column name holding pulse records, by default ``"pulse"``.
     """
 
-    def __init__(
-        self,
-        path: str | Path,
-        chan_num: int | None = None,
-        chan_col: str = "channel_number",
-        pulse_col: str = "pulse",
-    ) -> None:
-        """Initialize a Feather-backed ``ArrowFile`` and evaluate pulse count.
+    _lf: pl.LazyFrame = field(init=False, repr=False)
+    _npulses: int = field(init=False, repr=False)
 
-        Parameters
-        ----------
-        path : str | Path
-            Path to the Arrow IPC Feather file.
-        chan_num : int | None, optional
-            Exact integer channel number to select, or ``None`` for all rows,
-            by default ``None``.
-        chan_col : str, optional
-            Column name holding channel numbers, by default ``"channel_number"``.
-        pulse_col : str, optional
-            Column name holding pulse records, by default ``"pulse"``.
-        """
-        super().__init__(path=path, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
-        self._lf: pl.LazyFrame = _validate_channel_filter(pl.scan_ipc(self.path), self.chan_col, self.chan_num)
-        self._npulses: int = int(self._lf.select(pl.len()).collect().item())
+    def __post_init__(self) -> None:
+        """Initialize the filtered LazyFrame and cache the filtered pulse count."""
+        lf = _validate_channel_filter(pl.scan_ipc(self.path), self.chan_col, self.chan_num)
+        npulses = int(lf.select(pl.len()).collect().item())
+        object.__setattr__(self, "_lf", lf)
+        object.__setattr__(self, "_npulses", npulses)
 
     @property
     def npulses(self) -> int:
@@ -262,50 +222,46 @@ class ArrowFeatherFile(ArrowFile):
             DataFrame containing the requested pulses in order.
         """
         id_list = [int(i) for i in ids]
+        cols = list(dict.fromkeys([self.pulse_col, *extra_fields]))
         if not id_list:
             return self._select_columns(self._lf.limit(0).collect(), extra_fields)
-        # Collect only needed columns via LazyFrame, then gather in exact requested order (preserving duplicates).
-        cols = list(dict.fromkeys([self.pulse_col, *extra_fields]))
         df = self._lf.select(cols).collect()
         idx_arr = np.asarray(id_list, dtype=np.int64)
-        return df[idx_arr]
+        return self._select_columns(df[idx_arr], extra_fields)
 
 
+@dataclass(frozen=True)
 class ArrowStreamFile(ArrowFile):
-    """PulseDataFramer implementation for Arrow IPC Stream format.
+    """Frozen-dataclass PulseDataFramer for Arrow IPC Stream format.
 
-    Reads record batches from an Arrow IPC stream, applies exact integer channel
-    filtering via a Polars ``LazyFrame``, and serves slices or indexed pulses."""
+    Reads record batches from an Arrow IPC stream, filters via a Polars
+    ``LazyFrame``, and serves slices or indexed pulses from the resulting
+    Polars ``DataFrame``.
 
-    def __init__(
-        self,
-        path: str | Path,
-        chan_num: int | None = None,
-        chan_col: str = "channel_number",
-        pulse_col: str = "pulse",
-    ) -> None:
-        """Initialize a stream-backed ``ArrowFile`` and apply channel filtering.
+    Parameters
+    ----------
+    path : Path
+        Path to the Arrow IPC Stream file.
+    chan_num : int | None, optional
+        Exact integer channel number to select, or ``None`` for all rows,
+        by default ``None``.
+    chan_col : str, optional
+        Column name holding channel numbers, by default ``"channel_number"``.
+    pulse_col : str, optional
+        Column name holding pulse records, by default ``"pulse"``.
+    """
 
-        Parameters
-        ----------
-        path : str | Path
-            Path to the Arrow IPC Stream file.
-        chan_num : int | None, optional
-            Exact integer channel number to select, or ``None`` for all rows,
-            by default ``None``.
-        chan_col : str, optional
-            Column name holding channel numbers, by default ``"channel_number"``.
-        pulse_col : str, optional
-            Column name holding pulse records, by default ``"pulse"``.
-        """
-        super().__init__(path=path, chan_num=chan_num, chan_col=chan_col, pulse_col=pulse_col)
+    _df: pl.DataFrame = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        """Read the IPC stream, filter via LazyFrame, and store the resulting DataFrame."""
         with pa.memory_map(str(self.path), "r") as source:
             table = ipc.open_stream(source).read_all()
-        df = pl.from_arrow(table)
-        if not isinstance(df, pl.DataFrame):
-            raise TypeError(f"Expected Polars DataFrame from Arrow table, got {type(df).__name__}")
-        lf = _validate_channel_filter(df.lazy(), self.chan_col, self.chan_num)
-        self._df: pl.DataFrame = lf.collect()
+        raw_df = pl.from_arrow(table)
+        if not isinstance(raw_df, pl.DataFrame):
+            raise TypeError(f"Expected Polars DataFrame from Arrow table, got {type(raw_df).__name__}")
+        lf = _validate_channel_filter(raw_df.lazy(), self.chan_col, self.chan_num)
+        object.__setattr__(self, "_df", lf.collect())
 
     @property
     def npulses(self) -> int:
