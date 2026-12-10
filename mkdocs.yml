@@ -14,6 +14,7 @@ nav:
     - Highly-charged ion lines: hci_lines_from_asd.md
   - X-ray efficiency models: xray_efficiency_models.md
   - Digging deeper:
+    - Multiprocessing: multiprocessing_guide.md
     - LJH file format: LJHfiles.md
     - Core docstrings: docstrings.md
     - Other docstrings: docstrings2.md

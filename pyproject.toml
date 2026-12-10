@@ -18,7 +18,6 @@ dependencies = [
     "fastdtw",
     "h5py >= 3.0",
     "indexedproperty",
-    "ipython",
     "llvmlite >= 0.45",
     "lmfit>=0.9.11",
     "marimo",

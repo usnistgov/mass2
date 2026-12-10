@@ -4,7 +4,7 @@ Data structures and methods for handling a group of microcalorimeter channels.
 
 from dataclasses import dataclass, field
 import dataclasses
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence, Iterator
 from numpy.typing import ArrayLike
 from typing import Any
 import polars as pl
@@ -23,13 +23,15 @@ import platform
 import warnings
 from pathlib import Path
 from zipfile import ZipFile
+from concurrent.futures import Future, ProcessPoolExecutor, as_completed
+from rich.progress import Progress, TaskID
 
 import mass2
 from .channel import Channel, ChannelHeader, BadChannel, ExtTriggerControl
 from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
 from .recipe import Recipe
-from .misc import plot_zoomable
+from .misc import plot_zoomable, PulseDataFramer
 from .noise_algorithms import NoiseModel, load_cached_noise_analysis
 from .noise_channel import compute_and_cache_noise_analysis
 from . import ljhutil
@@ -385,28 +387,24 @@ class Channels:
         axis.set_title("Noise autocorrelation")
         plot_zoomable()
 
-    def map(self, f: Callable, allow_throw: bool = False) -> "Channels":
-        """Map function `f` over all channels, returning a new Channels object containing the new Channel objects."""
-        new_channels = {}
-        new_bad_channels = {}
-        for key, channel in self.channels.items():
-            try:
-                new_channels[key] = f(channel)
-            except KeyboardInterrupt as kint:
-                raise kint
-            except Exception as ex:
-                error_type: type = type(ex)
-                error_message: str = str(ex)
-                backtrace: str = traceback.format_exc()
-                if allow_throw:
-                    raise
-                print(f"{key=} {channel=} failed the step {f}")
-                print(f"{error_type=}")
-                print(f"{error_message=}")
-                new_bad_channels[key] = channel.as_bad(error_type, error_message, backtrace)
-        new_bad_channels = mass2.misc.merge_dicts_ordered_by_keys(self.bad_channels, new_bad_channels)
-
-        return Channels(new_channels, self.description, bad_channels=new_bad_channels)
+    def map(
+        self,
+        f: Callable[[Channel], Channel],
+        allow_throw: bool = False,
+        *,
+        use_multiprocessing: bool = False,
+        max_workers: int | None = None,
+        description: str = "Analyzing channels",
+    ) -> "Channels":
+        """Map function `f` over all channels, returning a new Channels object."""
+        return map_channels(
+            self,
+            f,
+            allow_throw=allow_throw,
+            use_multiprocessing=use_multiprocessing,
+            max_workers=max_workers,
+            description=description,
+        )
 
     def set_bad(self, ch_num: int, msg: str, require_ch_num_exists: bool = True) -> "Channels":
         """Return a copy of this Channels object with the given channel number marked as bad."""
@@ -1091,3 +1089,226 @@ class Channels:
                 restored_bad_channels[ch_num] = dataclasses.replace(badch, ch=ch)
 
             return dataclasses.replace(data, channels=restored_channels, bad_channels=restored_bad_channels)
+
+
+def _record_failure(
+    failed: dict[int, BadChannel],
+    f: Callable[[Channel], Channel],
+    key: int,
+    channel: Channel,
+    ex: Exception,
+) -> None:
+    """Log a failed channel step and record a `BadChannel` entry.
+
+    Parameters
+    ----------
+    failed : dict[int, BadChannel]
+        Mapping of failed channel keys to `BadChannel` instances, updated in place.
+    f : Callable[[Channel], Channel]
+        Channel-mapping function that raised `ex`.
+    key : int
+        Channel identifier within the `Channels` collection.
+    channel : Channel
+        Original `Channel` object being processed when `ex` occurred.
+    ex : Exception
+        Exception raised while evaluating `f(channel)` or retrieving its result.
+    """
+    error_type: type = type(ex)
+    error_message: str = str(ex)
+    backtrace: str = traceback.format_exc()
+    print(f"{key=} {channel=} failed the step {f}")
+    print(f"{error_type=}")
+    print(f"{error_message=}")
+    failed[key] = channel.as_bad(error_type, error_message, backtrace)
+
+
+def _run_in_worker(
+    channel: Channel,
+    f: Callable[[Channel], Channel],
+    recreate_framer: Callable[[], "PulseDataFramer"] | None,
+) -> Channel:
+    """Restore `pulseframer` in a worker process if needed and apply `f` to `channel`.
+
+    Parameters
+    ----------
+    channel : Channel
+        Unpickled `Channel` instance in the worker process.
+    f : Callable[[Channel], Channel]
+        Function to apply to `channel`.
+    recreate_framer : Callable[[], PulseDataFramer] | None
+        Optional zero-argument callable (such as `PulseDataFramer.recreate_for_worker`)
+        used to recreate a live pulse framer in the worker when `channel.pulseframer` is `None`.
+
+    Returns
+    -------
+    Channel
+        The transformed `Channel` returned by `f`.
+    """
+    if channel.pulseframer is None and recreate_framer is not None:
+        framer = recreate_framer()
+        channel = dataclasses.replace(channel, pulseframer=framer)
+    return f(channel)
+
+
+def _iter_channel_results(
+    items: list[tuple[int, Channel]],
+    f: Callable[[Channel], Channel],
+    *,
+    use_multiprocessing: bool,
+    max_workers: int | None,
+) -> Iterator[tuple[int, Channel, Callable[[], Channel]]]:
+    """Yield `(key, channel, get_result)` tuples in sequential or completion order.
+
+    Parameters
+    ----------
+    items : list[tuple[int, Channel]]
+        Sequence of `(channel_key, channel)` pairs to process.
+    f : Callable[[Channel], Channel]
+        Function applied to each `Channel`.
+    use_multiprocessing : bool
+        Whether to execute `f` across worker processes via `ProcessPoolExecutor`.
+    max_workers : int | None
+        Maximum number of worker processes passed to `ProcessPoolExecutor`, or `None`
+        to let Python choose a default.
+
+    Yields
+    ------
+    tuple[int, Channel, Callable[[], Channel]]
+        Tuple of `(key, channel, get_result)` where calling `get_result()` returns the
+        mapped `Channel` or raises the exception produced for that channel.
+    """
+    if not use_multiprocessing or len(items) <= 1:
+        for key, channel in items:
+            # Bind `channel` by default arg so the closure does not capture loop state
+            yield key, channel, lambda ch=channel: f(ch)
+        return
+
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        future_to_item: dict[Future[Channel], tuple[int, Channel]] = {}
+        for key, channel in items:
+            recreate_framer = channel.pulseframer.recreate_for_worker if channel.pulseframer is not None else None
+            future = executor.submit(_run_in_worker, channel, f, recreate_framer)
+            future_to_item[future] = (key, channel)
+        for future in as_completed(future_to_item):
+            key, channel = future_to_item[future]
+            yield key, channel, future.result
+
+
+def _run_channel_map(
+    items: list[tuple[int, Channel]],
+    f: Callable[[Channel], Channel],
+    *,
+    allow_throw: bool,
+    use_multiprocessing: bool,
+    max_workers: int | None,
+    progress: Progress,
+    task: TaskID,
+) -> tuple[dict[int, Channel], dict[int, BadChannel]]:
+    """Execute `f` across `items`, handle per-channel errors, and advance progress.
+
+    Parameters
+    ----------
+    items : list[tuple[int, Channel]]
+        Sequence of `(channel_key, channel)` pairs to process.
+    f : Callable[[Channel], Channel]
+        Function applied to each `Channel`.
+    allow_throw : bool
+        If `True`, re-raise exceptions immediately instead of recording `BadChannel` entries.
+    use_multiprocessing : bool
+        Whether to run channel evaluations in a `ProcessPoolExecutor`.
+    max_workers : int | None
+        Maximum number of worker processes when `use_multiprocessing` is `True`.
+    progress : Progress
+        Active Rich `Progress` instance tracking task completion.
+    task : TaskID
+        Task identifier within `progress` to advance after each channel finishes.
+
+    Returns
+    -------
+    tuple[dict[int, Channel], dict[int, BadChannel]]
+        Pair of `(succeeded, failed)` dictionaries keyed by channel number.
+    """
+    succeeded: dict[int, Channel] = {}
+    failed: dict[int, BadChannel] = {}
+
+    for key, channel, get_result in _iter_channel_results(
+        items,
+        f,
+        use_multiprocessing=use_multiprocessing,
+        max_workers=max_workers,
+    ):
+        try:
+            succeeded[key] = get_result()
+        except KeyboardInterrupt:
+            raise
+        except Exception as ex:
+            if allow_throw:
+                raise
+            _record_failure(failed, f, key, channel, ex)
+        finally:
+            progress.advance(task)
+
+    return succeeded, failed
+
+
+def map_channels(
+    channels_obj: "Channels",
+    f: Callable[[Channel], Channel],
+    *,
+    allow_throw: bool = False,
+    use_multiprocessing: bool = True,
+    max_workers: int | None = None,
+    description: str = "Analyzing channels",
+) -> "Channels":
+    """Apply `f` to each Channel in `channels_obj`, optionally using multiprocessing.
+
+    Parameters
+    ----------
+    channels_obj : Channels
+        Source collection of channels and prior `bad_channels`.
+    f : Callable[[Channel], Channel]
+        Top-level picklable function that transforms a `Channel` into a new `Channel`.
+    allow_throw : bool, optional
+        If `True`, propagate exceptions instead of recording failed channels in
+        `bad_channels`, by default `False`.
+    use_multiprocessing : bool, optional
+        If `True`, run channel mapping in parallel worker processes; otherwise run
+        sequentially in the current process, by default `True`.
+    max_workers : int | None, optional
+        Maximum worker processes for `ProcessPoolExecutor`, or `None` for the default,
+        by default `None`.
+    description : str, optional
+        Label displayed in the progress bar, by default `"Analyzing channels"`.
+
+    Returns
+    -------
+    Channels
+        A new `Channels` instance preserving original channel ordering, restoring
+        original `pulseframer` instances where present, and merging any newly recorded
+        `BadChannel` entries.
+    """
+    items = list(channels_obj.channels.items())
+
+    with Progress() as progress:
+        task = progress.add_task(f"[cyan]{description}...", total=len(items))
+        succeeded, failed = _run_channel_map(
+            items,
+            f,
+            allow_throw=allow_throw,
+            use_multiprocessing=use_multiprocessing,
+            max_workers=max_workers,
+            progress=progress,
+            task=task,
+        )
+
+    new_channels: dict[int, Channel] = {}
+    for key, orig_ch in items:
+        if key not in succeeded:
+            continue
+        mapped_ch = succeeded[key]
+        if orig_ch.pulseframer is not None:
+            mapped_ch = dataclasses.replace(mapped_ch, pulseframer=orig_ch.pulseframer)
+        new_channels[key] = mapped_ch
+
+    new_bad_channels = mass2.misc.merge_dicts_ordered_by_keys(channels_obj.bad_channels, failed)
+    return Channels(new_channels, channels_obj.description, bad_channels=new_bad_channels)

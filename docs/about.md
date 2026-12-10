@@ -6,6 +6,7 @@ MASS is the work of physicists from [Quantum Sensors Division](https://www.nist.
 * [Joe Fowler](https://github.com/joefowler/), project director
 * [Galen O'Neil](https://github.com/ggggggggg/), co-director
 * [Dan Becker](https://github.com/danbek/)
+* [Daniel Unger](https://github.com/unger-daniel)
 * [Young-Il Joe](https://github.com/jojo978/)
 * [Jamie Titus](https://github.com/cjtitus)
 * [Joshua Ho](https://github.com/jsh162)

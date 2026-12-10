@@ -215,6 +215,12 @@ class PulseDataFramer(ABC):
         @property
         def npulses(self) -> int: ...
 
+    def recreate_for_worker(self) -> "PulseDataFramer":
+        """Return a live instance suitable for use in a spawned worker process."""
+        # For subclasses that need to do something special to be usable in a worker process, override this method.
+        # Specifically, file-backed PulseDataFramers that use memory-mapped files must re-open the file in the worker process.
+        return self
+
     @abstractmethod
     def load_raw_chunk(self, start: int, stop: int, step: int = 1, extra_fields: Iterable[str] = []) -> pl.DataFrame: ...
 
