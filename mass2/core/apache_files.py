@@ -43,7 +43,8 @@ def _validate_channel_filter(lf: pl.LazyFrame, chan_col: str, chan_num: int | No
         raise TypeError(f"chan_num must be an int or None, got {type(chan_num).__name__}")
     schema = lf.collect_schema()
     if chan_col not in schema:
-        raise KeyError(f"Channel column {chan_col!r} not found in schema {list(schema.keys())}")
+        # Single-channel file without a channel column: no row filtering needed.
+        return lf
     dtype = schema[chan_col]
     if not dtype.is_integer():
         raise TypeError(f"Expected integer dtype for {chan_col!r}, got {dtype}")

@@ -4,6 +4,8 @@ import pytest
 import polars as pl
 from polars.testing import assert_frame_equal
 import dataclasses
+import pyarrow as pa
+from pyarrow import ipc
 
 
 import mass2
@@ -66,6 +68,109 @@ def dummy_channel(npulses=100, seed=4, signal=np.zeros(50, dtype=np.int16), ch_n
     df = dummy_dataframe(pulseframer.npulses)
     ch = mass2.Channel(df, header, npulses=npulses, noise=noise_model, pulseframer=pulseframer)
     return ch
+
+
+def _write_arrow_metadata(folder: pathlib.Path, ch_nums: list[int], n_samples: int = 50, n_presamples: int = 25) -> pathlib.Path:
+    """Write a channel_metadata.parquet file matching the schema in Arrow docs."""
+    meta_df = pl.DataFrame({
+        "channel_number": ch_nums,
+        "timebase": [1e-5] * len(ch_nums),
+        "nsamples": [n_samples] * len(ch_nums),
+        "npresamples": [n_presamples] * len(ch_nums),
+        "subframediv": [10] * len(ch_nums),
+        "filename": [f"chan_{c}.arrow" for c in ch_nums],
+        "ljh_version": ["2.2"] * len(ch_nums),
+    })
+    meta_path = folder / "channel_metadata.parquet"
+    meta_df.write_parquet(meta_path)
+    return meta_path
+
+
+def _write_arrow_feather(path: pathlib.Path, data: dict[str, object]) -> pathlib.Path:
+    pl.DataFrame(data).write_ipc(path)
+    return path
+
+
+def _write_arrow_stream(path: pathlib.Path, batches: list[dict[str, object]]) -> pathlib.Path:
+    arrow_batches: list[pa.RecordBatch] = []
+    schema: pa.Schema | None = None
+    for b in batches:
+        rb = pl.DataFrame(b).to_arrow().to_batches()[0]
+        if schema is None:
+            schema = rb.schema
+        arrow_batches.append(rb)
+    assert schema is not None
+    with pa.OSFile(str(path), "wb") as sink:
+        with ipc.new_stream(sink, schema) as writer:
+            for rb in arrow_batches:
+                writer.write_batch(rb)
+    return path
+
+
+def test_channel_from_arrow_single_channel_and_metadata(tmp_path: pathlib.Path) -> None:
+    ch = dummy_channel(npulses=12, ch_num=7)
+    assert ch.pulseframer is not None
+    pulses = ch.pulseframer.load_raw_chunk(0, ch.npulses)["pulse"].to_list()
+    _write_arrow_metadata(tmp_path, [7], n_samples=ch.n_samples, n_presamples=ch.n_presamples)
+    arrow_path = _write_arrow_feather(
+        tmp_path / "run_chan7.arrow",
+        {
+            "pulse": pulses,
+            "subframecount": ch.df["subframecount"].to_list(),
+        },
+    )
+
+    loaded = mass2.Channel.from_arrow(arrow_path, ch_num=7)
+    assert loaded.ch_num == 7
+    assert loaded.npulses == 12
+    assert loaded.n_samples == ch.n_samples
+    assert loaded.n_presamples == ch.n_presamples
+    assert loaded.frametime_s == pytest.approx(ch.frametime_s)
+    assert "pulse" not in loaded.df.columns
+    assert loaded.pulseframer is not None
+    assert loaded.pulseframer.load_raw_chunk(0, 12)["pulse"].to_list() == pulses
+
+
+def test_channels_from_arrow_paths_and_folder(tmp_path: pathlib.Path) -> None:
+    folder = tmp_path / "arrow_run"
+    folder.mkdir()
+    ch0 = dummy_channel(npulses=6, seed=1, ch_num=0)
+    ch1 = dummy_channel(npulses=6, seed=2, ch_num=1)
+    assert ch0.pulseframer is not None and ch1.pulseframer is not None
+    p0 = ch0.pulseframer.load_raw_chunk(0, 6)["pulse"].to_list()
+    p1 = ch1.pulseframer.load_raw_chunk(0, 6)["pulse"].to_list()
+    _write_arrow_metadata(folder, [0, 1], n_samples=ch0.n_samples, n_presamples=ch0.n_presamples)
+
+    s0 = _write_arrow_stream(
+        folder / "run_0000.arrows_timeorder",
+        [
+            {
+                "pulse": [p0[0], p1[0], p0[1]],
+                "subframecount": [10, 20, 30],
+                "channel_number": [0, 1, 0],
+            }
+        ],
+    )
+    s1 = _write_arrow_stream(
+        folder / "run_0001.arrows_timeorder",
+        [
+            {
+                "pulse": [p1[1], p0[2]],
+                "subframecount": [40, 50],
+                "channel_number": [1, 0],
+            }
+        ],
+    )
+
+    chs_paths = mass2.Channels.from_arrow_paths([s0, s1], description="stream-paths", ch_nums=[0, 1])
+    assert set(chs_paths.channels.keys()) == {0, 1}
+    assert chs_paths.channels[0].npulses == 3
+    assert chs_paths.channels[1].npulses == 2
+    assert chs_paths.channels[0].df["subframecount"].to_list() == [10, 30, 50]
+
+    chs_folder = mass2.Channels.from_arrow_folder(folder, exclude_ch_nums=[1])
+    assert set(chs_folder.channels.keys()) == {0}
+    assert chs_folder.channels[0].npulses == 3
 
 
 def test_with_columns():
@@ -133,13 +238,6 @@ def test_combine_channels():
 
 def test_ljh_fractional_record(tmp_path):
     "Verify that it's allowed to open an LJH file with an non-integer # of binary records"
-    # It should not be an error to open an LJH file with a non-integer number of records.
-    # That situation might occur when the file is still being written, depending on how the
-    # writer handles write-buffering.
-
-    # Specifically, copy the LJH file through the first `npulses` binary records, plus exactly
-    # half of the next record. Check that the resulting file can be opened.
-    # Then later add enough raw data to have `2*npulses` records. Make sure it can be re-opened.
     npulses = 10
     p = pulsedata.pulse_noise_ljh_pairs["20230626"]
     ljh = mass2.LJHFile.open(p.pulse_folder / "20230626_run0001_chan4102.ljh")
@@ -164,11 +262,9 @@ def test_ljh_fractional_record(tmp_path):
     for i in range(npulses):
         assert np.all(ljh2.read_trace(i) == ljh.read_trace(i))
 
-    # Now extend the file to contain 2*npulses binary records
     with open(ragged_ljh_file_path, "ab") as destination_file:
         destination_file.write(data_to_append_later)
 
-    # Reopen it.
     ljh3 = ljh2.reopen_binary()
     assert ljh3.npulses == 2 * npulses
     assert ljh3.header_size == ljh.header_size
@@ -178,12 +274,8 @@ def test_ljh_fractional_record(tmp_path):
 
 
 def test_follow_mass_filtering_rst():  # noqa: PLR0914
-    # following https://github.com/usnistgov/mass/blob/master/doc/filtering.rst
-
     rng = np.random.default_rng(3)
 
-    # make a pulse and call mass2.core.FilterMaker directly
-    # test that the calculated values are correct per the mass docs
     n = 504
     Maxsignal = 1000.0
     sigma_noise = 1.0
@@ -205,14 +297,6 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
     assert mass_filter.predicted_v_over_dv == pytest.approx(2741.65, rel=1e-3)
     assert mass_filter.filter_records(signal)[0] == pytest.approx(Maxsignal)
 
-    # then compare to the equivalent code in moss
-    # 1. generate noise with the same covar
-    # 2. make a channel and noise channel
-    # 3. call filter5lag
-    # 4. check outputs match and make sense
-
-    # 250 pulses of length 504
-    # noise that wil have covar of the form [1, 0, 0, 0, ...]
     npulses = 250
     noise_traces = rng.standard_normal((npulses, n))
     pulse_traces = np.tile(signal, (npulses, 1)) + noise_traces
@@ -238,10 +322,7 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
     assert isinstance(step, mass2.core.OptimalFilterStep)
     filter: mass2.core.Filter = step.filter
     assert filter.predicted_v_over_dv == pytest.approx(mass_filter.predicted_v_over_dv, rel=0.1)
-    # test that the mass normaliztion in place
-    # a pulse filtered value (5lagy) should roughly equal its peak height
     assert np.mean(ch.df["5lagy"].to_numpy()) == pytest.approx(Maxsignal, rel=1e-2)
-    # compare v_dv achieved (signal/fwhm) to predicted using 2.355*std=fwhm
     assert Maxsignal / (2.355 * np.std(ch.df["5lagy"].to_numpy())) == pytest.approx(mass_filter.predicted_v_over_dv, rel=5e-2)
     assert filter._filter_type == "5lag"
 
@@ -257,7 +338,6 @@ def test_get_pulses_2d():
     rng = np.random.default_rng(1)
     header_df = pl.DataFrame()
     frametime_s = 0.5
-    # 10 pulses of length 5
     npulses = 10
     noise_traces = rng.standard_normal((npulses, 5))
     df_noise = dummy_dataframe(npulses)
@@ -265,14 +345,11 @@ def test_get_pulses_2d():
         df=df_noise, header_df=header_df, frametime_s=frametime_s, pulseframer=PulseDataFromNumpy(noise_traces)
     )
     pulses = noise_ch.get_records_2d()
-    assert pulses.shape[0] == 10  # npulses
-    assert pulses.shape[1] == 5  # length of pulses
+    assert pulses.shape[0] == 10
+    assert pulses.shape[1] == 5
 
 
 def test_ravel_behavior():
-    # noise_algorithms.calc_noise_result relies on this behavior
-    # 10 pulses of length 5
-    # first pulse = a[0,:]==[0 1 2 3 4]
     a = np.arange(50).reshape(10, 5)
     assert np.allclose(a[0, :], np.arange(5))
     assert np.allclose(a.ravel(), np.arange(50))
@@ -423,7 +500,6 @@ def test_steps():
     def squareme(d):
         return d**2
 
-    # Perform 5 offical Recipe: summarize, filter, a pointless "squareme" step, drift correction, and another pointless one.
     def _do_steps(ch: mass2.Channel) -> mass2.Channel:
         return (
             ch
@@ -441,33 +517,25 @@ def test_steps():
     data = data.map(_do_steps)
     ch = data.channels[4109]
 
-    # Check that the result has 5 steps
     steps = ch.steps
     assert len(steps) == 5
 
     def is_in_calsteps(x: mass2.core.RecipeStep, steps: mass2.core.Recipe) -> bool:
-        """An approximate test whether RecipeStep `x` is in the RecipeStep chain `steps`, testing only equality of
-        name, inputs, outputs, rather than identity. (We don't want to check identity, because the RecipeStep object
-        may have been changed by a step.drop_debug() operation.)
-        """
         for s in steps:
             if x.name == s.name and set(x.inputs) == set(s.inputs) and set(x.output) == set(s.output):
                 return True
         return False
 
-    # Check that keeping only 5lagy_dc means step 2 is trimmed
     trim_steps = steps.trim_dead_ends(["5lagy_dc"])
     assert len(trim_steps) == 3
     for i, expect in enumerate((True, True, False, True, False)):
         assert is_in_calsteps(steps[i], trim_steps) == expect
 
-    # Check that keeping 5lagy_dc and some other things don't change the trim result
     trim_steps = steps.trim_dead_ends(["5lagy_dc", "pretrig_rms", "5lagx"])
     assert len(trim_steps) == 3
     for i, expect in enumerate((True, True, False, True, False)):
         assert is_in_calsteps(steps[i], trim_steps) == expect
 
-    # Check that keeping only pointless_pretrig_meansq means only steps 0 and 2 survive
     trim_steps = steps.trim_dead_ends(["pointless_pretrig_meansq"])
     assert len(trim_steps) == 2
     assert trim_steps[1] is steps[2]
@@ -507,7 +575,6 @@ def test_with_more_channels_new_overrule_good_and_bad():
 
 
 def test_save_analysis(tmpdir):
-    """Test save and load analysis features, including a bad channel, for dummy data."""
     ch_num = 94
     bad_num = 95
     ch = dummy_channel(ch_num=ch_num)
@@ -523,8 +590,6 @@ def test_save_analysis(tmpdir):
     data.save_analysis(savefile)
     data2 = mass2.Channels.load_analysis(actual_savefile)
 
-    # Verify that the good channel's data is restored
-    # It's a dummy channel, not ljh-backed, so the pulse data will be gone.
     restored_ch = data2.channels[ch_num]
     assert len(restored_ch.df) == len(ch.df)
     assert restored_ch.header.ch_num == ch_num
@@ -537,8 +602,6 @@ def test_save_analysis(tmpdir):
 
 
 def test_save_analysis_with_ljh(tmpdir):
-    """Test save and load analysis features for LJH-based data, including restoration of raw data columns."""
-
     def _do_steps(ch: mass2.Channel) -> mass2.Channel:
         return ch.summarize_pulses().with_good_expr_pretrig_rms_and_postpeak_deriv(8, 8)
 
@@ -554,8 +617,6 @@ def test_save_analysis_with_ljh(tmpdir):
     data.save_analysis(savefile)
     data2 = mass2.Channels.load_analysis(actual_savefile)
 
-    # Verify that the good channel's data is restored
-    # It's an ljh-backed channel, so the raw pulse and timing data should be restored, too.
     restored_ch = data2.channels[4109]
     assert restored_ch.header.ch_num == 4109
     assert len(restored_ch.df) == len(ch.df)
@@ -577,8 +638,6 @@ def test_change_time_zone():
     filename = p.pulse_folder / "20230626_run0001_chan4109.ljh"
     ch = mass2.Channel.from_ljh(str(filename))
 
-    # Make sure that this test CHANGES time zones. The new zone will be Fiji time.
-    # In the unlikely event that you run these tests from Fiji, change to Tokyo time.
     new_tz = "Pacific/Fiji"
     if mass2.core.channel._local_timezone_name == new_tz:
         new_tz = "Pacific/Tokyo"
@@ -653,7 +712,6 @@ def test_channel_mismatched_n_samples():
 
 
 def test_ch_from_numpy():
-    "Test that we can read random values from a numpy file"
     nsamp, npulses = 100, 60
     raw = np.random.default_rng().normal(10000, 1000, size=(nsamp, npulses)).astype(np.int16)
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -681,7 +739,6 @@ def test_ch_from_numpy_invert_unsigned():
 
 
 def test_ch_from_numpy2():
-    "Test that we can read actual pulse data from a numpy file"
     pulse_noise_pair = pulsedata.numpy["noise_limited_optical_tes"]
     noisepath = pulse_noise_pair.noise
     pulsepath = pulse_noise_pair.pulse
@@ -698,15 +755,11 @@ def test_ch_from_numpy2():
 
 
 def test_flux_jump_correction_non_time_ordered_data():
-    """Check for [issue 166](https://github.com/usnistgov/mass2/issues/166)
-
-    Test that flux-jump correction still works even if raw data are re-ordered.
-    """
     PERIOD = 4096
     Npulses = 40
     steps = 400
     ptm_jumpy = np.arange(Npulses, dtype=np.float32) * steps + 2000
-    assert ptm_jumpy[-1] - ptm_jumpy[0] > PERIOD  # If not, you're not really testing the problem
+    assert ptm_jumpy[-1] - ptm_jumpy[0] > PERIOD
     ptm_correct = ptm_jumpy.copy()
     ptm_jumpy[10:20] += 2 * PERIOD
     info = {"pretrig_mean": ptm_jumpy, "subframecount": np.arange(Npulses) * 10000000}
@@ -714,14 +767,11 @@ def test_flux_jump_correction_non_time_ordered_data():
     header = mass2.ChannelHeader("", None, 100, 1e-5, 100, 200, pl.DataFrame())
     ch = mass2.Channel(df, header, Npulses)
 
-    # First, make sure that correct_pretrig_mean_jumps works as expected: creating column "ptm_jf"
-    # with the corrected values.
     assert np.all(df["pretrig_mean"].to_numpy() == ptm_jumpy)
     ch1 = ch.correct_pretrig_mean_jumps(period=PERIOD)
     assert np.all(ch1.df["pretrig_mean"].to_numpy() == ptm_jumpy)
     assert np.all(ch1.df["ptm_jf"].to_numpy() == ptm_correct)
 
-    # Now test for issue 166, where a time-unordered data set fails.
     shuffled_df = ch.df.sample(fraction=1.0, shuffle=True, seed=91)
     ch2 = dataclasses.replace(ch, df=shuffled_df)
 
