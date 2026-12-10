@@ -11,7 +11,7 @@ import shutil
 import time
 import tzlocal
 
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -114,6 +114,10 @@ class ArrowFile(PulseDataFramer, ABC):
             raise KeyError(f"Columns not found in {self.path}: {missing}")
         return df.select(cols)
 
+    @property
+    @abstractmethod
+    def lf(self) -> pl.LazyFrame: ...
+
 
 @dataclass(frozen=True)
 class ArrowFeatherFile(ArrowFile):
@@ -144,6 +148,10 @@ class ArrowFeatherFile(ArrowFile):
         npulses = int(lf.select(pl.len()).collect().item())
         object.__setattr__(self, "_lf", lf)
         object.__setattr__(self, "_npulses", npulses)
+
+    @property
+    def lf(self) -> pl.LazyFrame:
+        return self._lf
 
     @property
     def npulses(self) -> int:
@@ -262,6 +270,10 @@ class ArrowStreamFile(ArrowFile):
             raise TypeError(f"Expected Polars DataFrame from Arrow table, got {type(raw_df).__name__}")
         lf = _validate_channel_filter(raw_df.lazy(), self.chan_col, self.chan_num)
         object.__setattr__(self, "_df", lf.collect())
+
+    @property
+    def lf(self) -> pl.LazyFrame:
+        return self._df.lazy()
 
     @property
     def npulses(self) -> int:

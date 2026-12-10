@@ -28,10 +28,11 @@ from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
 from . import misc
 from . import safe_dill
-from .offfiles import OffFile
+from .apache_files import ArrowFile
+from .filter_steps import OptimalFilterStep
 from .misc import alwaysTrue, plot_zoomable, PulseDataFramer, PulseDataFromNumpy
 from .multifit import MultiFit, MultiFitQuadraticGainStep, MultiFitMassCalibrationStep
-from .filter_steps import OptimalFilterStep
+from .offfiles import OffFile
 from .optimal_filtering import FilterMaker
 from .drift_correction import DriftCorrectStep, TimeDriftCorrectStep
 from .recipe import Recipe, RecipeStep, SummarizeStep, ChangeTimeZoneStep
@@ -1620,6 +1621,113 @@ class Channel:
         )
         framer = PulseDataFromNumpy(pdata.T)
         return cls(pulse_df, header, npulses, noise=noise_model, pulseframer=framer)
+
+    @classmethod
+    def from_arrow(  # ruff: ignore[too-many-positional-arguments]
+        cls,
+        path: str | Path,
+        ch_num: int | None = None,
+        metadata_path: str | Path | None = None,
+        frametime_s: float | None = None,
+        n_presamples: int | None = None,
+        n_samples: int | None = None,
+        subframediv: int | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+        transform_raw: Callable | None = None,
+        max_pulses: int | None = None,
+    ) -> "Channel":
+        """Load a Channel from an Arrow IPC Feather or Stream file.
+
+        Reads pulse metadata into ``Channel.df`` while attaching an ``ArrowFile``
+        ``pulseframer`` to load raw waveforms on demand. Channel header parameters
+        are read from ``channel_metadata.parquet`` (if found or provided) and/or
+        explicit keyword arguments.
+
+        Parameters
+        ----------
+        path : str | Path
+            Path to the Arrow IPC Feather or Stream file.
+        ch_num : int | None, optional
+            Channel number to select from multi-channel files (exact integer match
+            on ``chan_col``), or ``None`` for single-channel data, by default ``None``.
+        metadata_path : str | Path | None, optional
+            Path to ``channel_metadata.parquet``. If ``None``, looks for
+            ``channel_metadata.parquet`` in ``path.parent`` when present, by default ``None``.
+        frametime_s : float | None, optional
+            Sample/frame period in seconds; overrides ``timebase`` from metadata if given.
+        n_presamples : int | None, optional
+            Number of pretrigger samples; overrides ``npresamples`` from metadata if given.
+        n_samples : int | None, optional
+            Samples per pulse; overrides ``nsamples`` from metadata if given.
+        subframediv : int | None, optional
+            Subframe divisions per frame; overrides ``subframediv`` from metadata if given.
+        chan_col : str, optional
+            Name of the integer channel column when ``ch_num`` is provided,
+            by default ``"channel_number"``.
+        pulse_col : str, optional
+            Name of the raw pulse waveform column in the Arrow file, by default ``"pulse"``.
+        transform_raw : Callable | None, optional
+            Optional callable applied to raw pulse arrays when loaded, by default ``None``.
+        max_pulses : int | None, optional
+            If provided, truncate the channel to at most this many initial pulses,
+            by default ``None``.
+
+        Returns
+        -------
+        Channel
+            Constructed ``Channel`` instance backed by an ``ArrowFile`` pulse framer.
+        """
+        p = Path(path)
+        framer = ArrowFile.open(p, chan_num=ch_num, chan_col=chan_col, pulse_col=pulse_col)
+
+        # Read metadata columns without materializing raw pulse waveforms.
+        df = framer.lf.drop(pulse_col, strict=False).collect()
+
+        # Resolve channel metadata from channel_metadata.parquet if available.
+        meta_file = Path(metadata_path) if metadata_path is not None else (p.parent / "channel_metadata.parquet")
+        meta_row: dict[str, Any] = {}
+        if meta_file.exists():
+            meta_df = pl.read_parquet(meta_file)
+            if ch_num is not None and "channel_number" in meta_df.columns:
+                matched = meta_df.filter(pl.col("channel_number") == pl.lit(ch_num, dtype=meta_df["channel_number"].dtype))
+                if matched.height > 0:
+                    meta_row = matched.row(0, named=True)
+            elif meta_df.height > 0:
+                meta_row = meta_df.row(0, named=True)
+
+        resolved_ch_num = ch_num if ch_num is not None else int(meta_row.get("channel_number", 0))
+        resolved_frametime_s = float(frametime_s if frametime_s is not None else meta_row["timebase"])
+        resolved_n_presamples = int(n_presamples if n_presamples is not None else meta_row["npresamples"])
+        resolved_n_samples = int(n_samples if n_samples is not None else meta_row["nsamples"])
+        resolved_subframediv = (
+            subframediv
+            if subframediv is not None
+            else (int(meta_row["subframediv"]) if meta_row.get("subframediv") is not None else None)
+        )
+
+        header_df = pl.DataFrame(meta_row) if meta_row else pl.DataFrame()
+        header = ChannelHeader(
+            description=p.name,
+            data_source=str(p),
+            ch_num=resolved_ch_num,
+            frametime_s=resolved_frametime_s,
+            n_presamples=resolved_n_presamples,
+            n_samples=resolved_n_samples,
+            df=header_df,
+        )
+
+        ch = cls(
+            df=df,
+            header=header,
+            npulses=framer.npulses,
+            subframediv=resolved_subframediv,
+            transform_raw=transform_raw,
+            pulseframer=framer,
+        )
+        if max_pulses is not None:
+            return ch.head(max_pulses)
+        return ch
 
     def with_noise(self, noise_model: NoiseModel) -> "Channel":
         return replace(self, noise=noise_model)

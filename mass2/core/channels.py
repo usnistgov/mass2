@@ -27,6 +27,7 @@ from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from rich.progress import Progress, TaskID
 
 import mass2
+from .apache_files import ArrowFile
 from .channel import Channel, ChannelHeader, BadChannel, ExtTriggerControl
 from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
@@ -515,6 +516,196 @@ class Channels:
         print(f"{description}")
         print(f"   from_ljh_folder has {len(paths)} LJH paths")
         return cls.from_ljh_paths(paths, description)
+
+    @classmethod
+    def from_arrow_paths(
+        cls,
+        arrow_paths: Iterable[str | Path],
+        description: str,
+        ch_nums: Iterable[int] | None = None,
+        metadata_path: str | Path | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+        max_pulses: int | None = None,
+    ) -> "Channels":
+        """Create a ``Channels`` instance from a sequence of Arrow IPC file paths.
+
+        Handles both single-channel Arrow files and mixed-channel Arrow stream files.
+        When a file contains a ``chan_col`` column and ``ch_nums`` (or channel numbers
+        from ``channel_metadata.parquet``) is specified, extracts each requested channel
+        and concatenates across multiple files when the same channel appears in more
+        than one file.
+
+        Parameters
+        ----------
+        arrow_paths : Iterable[str | Path]
+            Sequence of paths to Arrow IPC Feather or Stream files.
+        description : str
+            Description stored on the resulting ``Channels`` object.
+        ch_nums : Iterable[int] | None, optional
+            Specific channel numbers to extract from multi-channel files. If ``None``,
+            attempts to discover channel numbers from ``channel_metadata.parquet`` or
+            the file's ``chan_col`` column; if the file has no ``chan_col``, loads it
+            as a single-channel file, by default ``None``.
+        metadata_path : str | Path | None, optional
+            Optional path to ``channel_metadata.parquet``, by default ``None``.
+        chan_col : str, optional
+            Name of the integer channel column in multi-channel files,
+            by default ``"channel_number"``.
+        pulse_col : str, optional
+            Name of the pulse waveform column in the Arrow files,
+            by default ``"pulse"``.
+        max_pulses : int | None, optional
+            Optional per-channel pulse cap passed to ``Channel.from_arrow``,
+            by default ``None``.
+
+        Returns
+        -------
+        Channels
+            Constructed ``Channels`` mapping channel number to ``Channel``.
+        """
+        paths = [Path(p) for p in arrow_paths]
+        requested_chans: list[int] | None = list(ch_nums) if ch_nums is not None else None
+        channels: dict[int, Channel] = {}
+
+        for path in paths:
+            framer = ArrowFile.open(path, chan_num=None, chan_col=chan_col, pulse_col=pulse_col)
+            schema_names = framer.lf.collect_schema().names()
+
+            if chan_col in schema_names:
+                file_chans = requested_chans
+                if file_chans is None:
+                    ch_series = framer.lf.select(pl.col(chan_col)).unique().collect()[chan_col]
+                    file_chans = [int(v) for v in ch_series.to_list() if v is not None]
+
+                for ch_num in file_chans:
+                    ch = Channel.from_arrow(
+                        path,
+                        ch_num=ch_num,
+                        metadata_path=metadata_path,
+                        chan_col=chan_col,
+                        pulse_col=pulse_col,
+                        max_pulses=max_pulses,
+                    )
+                    if ch.npulses == 0:
+                        continue
+                    if ch_num in channels:
+                        channels[ch_num] = channels[ch_num].concat_ch(ch)
+                    else:
+                        channels[ch_num] = ch
+            else:
+                ch = Channel.from_arrow(
+                    path,
+                    ch_num=None,
+                    metadata_path=metadata_path,
+                    chan_col=chan_col,
+                    pulse_col=pulse_col,
+                    max_pulses=max_pulses,
+                )
+                if requested_chans is not None and ch.header.ch_num not in requested_chans:
+                    continue
+                if ch.header.ch_num in channels:
+                    raise ValueError(f"more than one Arrow file has channel number {ch.header.ch_num} (latest: {path})")
+                channels[ch.header.ch_num] = ch
+
+        return cls(channels, description)
+
+    @classmethod
+    def from_arrow_folder(
+        cls,
+        pulse_folder: str | Path,
+        limit: int | None = None,
+        exclude_ch_nums: list[int] | None = None,
+        include_ch_nums: list[int] | None = None,
+        metadata_path: str | Path | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+        max_pulses: int | None = None,
+    ) -> "Channels":
+        """Create a ``Channels`` instance from a directory of Arrow IPC files.
+
+        Discovers Arrow files in ``pulse_folder`` (matching single-channel ``*_chan*.arrow``
+        files and/or rotating stream files ``*.arrows_timeorder``), filters channel numbers
+        using ``include_ch_nums`` and ``exclude_ch_nums``, and optionally limits the number
+        of channels returned.
+
+        Parameters
+        ----------
+        pulse_folder : str | Path
+            Path to an existing directory containing Arrow IPC files.
+        limit : int | None, optional
+            Maximum number of channels to include after filtering, or ``None`` for no limit,
+            by default ``None``.
+        exclude_ch_nums : list[int] | None, optional
+            Channel numbers to exclude; defaults to empty when ``None``, by default ``None``.
+        include_ch_nums : list[int] | None, optional
+            If provided, include only these channel numbers, by default ``None``.
+        metadata_path : str | Path | None, optional
+            Optional path to ``channel_metadata.parquet``; defaults to
+            ``<pulse_folder>/channel_metadata.parquet`` if present, by default ``None``.
+        chan_col : str, optional
+            Name of the integer channel column in mixed-channel files,
+            by default ``"channel_number"``.
+        pulse_col : str, optional
+            Name of the pulse waveform column in the Arrow files,
+            by default ``"pulse"``.
+        max_pulses : int | None, optional
+            Optional per-channel pulse cap passed to ``Channel.from_arrow``,
+            by default ``None``.
+
+        Returns
+        -------
+        Channels
+            Constructed ``Channels`` collection built from matching Arrow files.
+
+        Raises
+        ------
+        AssertionError
+            If ``pulse_folder`` does not exist as a directory.
+        """
+        assert os.path.isdir(pulse_folder), f"{pulse_folder=}"
+        folder = Path(pulse_folder)
+        excluded = set(exclude_ch_nums or [])
+
+        arrow_paths = sorted({
+            *folder.glob("*_chan*.arrow"),
+            *folder.glob("*.arrows_timeorder"),
+        })
+
+        target_chans: list[int] | None = None
+        if include_ch_nums is not None:
+            target_chans = [c for c in include_ch_nums if c not in excluded]
+        elif excluded:
+            meta_file = Path(metadata_path) if metadata_path is not None else (folder / "channel_metadata.parquet")
+            if meta_file.exists():
+                meta_df = pl.read_parquet(meta_file)
+                if "channel_number" in meta_df.columns:
+                    target_chans = [int(c) for c in meta_df["channel_number"].to_list() if int(c) not in excluded]
+
+        description = f"from_arrow_folder {pulse_folder=}"
+        print(f"{description}")
+        print(f"   from_arrow_folder found {len(arrow_paths)} Arrow paths")
+        channels_obj = cls.from_arrow_paths(
+            arrow_paths,
+            description=description,
+            ch_nums=target_chans,
+            metadata_path=metadata_path,
+            chan_col=chan_col,
+            pulse_col=pulse_col,
+            max_pulses=max_pulses,
+        )
+
+        if excluded or limit is not None:
+            filtered: dict[int, Channel] = {}
+            for ch_num, ch in sorted(channels_obj.channels.items()):
+                if ch_num in excluded:
+                    continue
+                filtered[ch_num] = ch
+                if limit is not None and len(filtered) >= limit:
+                    break
+            return cls(filtered, description)
+
+        return channels_obj
 
     def get_an_ljh_path(self) -> Path:
         """Return the path to a representative one of the LJH files used to create this Channels object."""
