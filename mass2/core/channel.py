@@ -10,6 +10,7 @@ import pylab as plt
 import marimo as mo
 import numpy as np
 import time
+import tomllib
 
 from dataclasses import dataclass, field, replace
 from collections.abc import Callable, Iterable, Collection, Sequence
@@ -1627,7 +1628,7 @@ class Channel:
         cls,
         path: str | Path,
         ch_num: int | None = None,
-        metadata_path: str | Path | None = None,
+        config_path: str | Path | None = None,
         frametime_s: float | None = None,
         n_presamples: int | None = None,
         n_samples: int | None = None,
@@ -1641,7 +1642,7 @@ class Channel:
 
         Reads pulse metadata into ``Channel.df`` while attaching an ``ArrowFile``
         ``pulseframer`` to load raw waveforms on demand. Channel header parameters
-        are read from ``channel_metadata.parquet`` (if found or provided) and/or
+        are read from ``*_configuration.toml`` (if found or provided) and/or
         explicit keyword arguments.
 
         Parameters
@@ -1651,17 +1652,17 @@ class Channel:
         ch_num : int | None, optional
             Channel number to select from multi-channel files (exact integer match
             on ``chan_col``), or ``None`` for single-channel data, by default ``None``.
-        metadata_path : str | Path | None, optional
-            Path to ``channel_metadata.parquet``. If ``None``, looks for
-            ``channel_metadata.parquet`` in ``path.parent`` when present, by default ``None``.
+        config_path : str | Path | None, optional
+            Path to ``*_configuration.toml``. If ``None``, looks for a matching
+            ``*_configuration.toml`` file in ``path.parent`` when present, by default ``None``.
         frametime_s : float | None, optional
-            Sample/frame period in seconds; overrides ``timebase`` from metadata if given.
+            Sample/frame period in seconds; overrides ``Timebase`` from config if given.
         n_presamples : int | None, optional
-            Number of pretrigger samples; overrides ``npresamples`` from metadata if given.
+            Number of pretrigger samples; overrides ``Npresamples`` from config if given.
         n_samples : int | None, optional
-            Samples per pulse; overrides ``nsamples`` from metadata if given.
+            Samples per pulse; overrides ``Nsamples`` from config if given.
         subframediv : int | None, optional
-            Subframe divisions per frame; overrides ``subframediv`` from metadata if given.
+            Subframe divisions per frame; overrides ``SubFrameDivisions`` from config if given.
         chan_col : str, optional
             Name of the integer channel column when ``ch_num`` is provided,
             by default ``"channel_number"``.
@@ -1684,29 +1685,38 @@ class Channel:
         # Read metadata columns without materializing raw pulse waveforms.
         df = framer.lf.drop(pulse_col, strict=False).collect()
 
-        # Resolve channel metadata from channel_metadata.parquet if available.
-        meta_file = Path(metadata_path) if metadata_path is not None else (p.parent / "channel_metadata.parquet")
-        meta_row: dict[str, Any] = {}
-        if meta_file.exists():
-            meta_df = pl.read_parquet(meta_file)
-            if ch_num is not None and "channel_number" in meta_df.columns:
-                matched = meta_df.filter(pl.col("channel_number") == pl.lit(ch_num, dtype=meta_df["channel_number"].dtype))
-                if matched.height > 0:
-                    meta_row = matched.row(0, named=True)
-            elif meta_df.height > 0:
-                meta_row = meta_df.row(0, named=True)
+        # Resolve configuration from *_configuration.toml if available.
+        toml_file: Path | None
+        if config_path is not None:
+            toml_file = Path(config_path)
+        else:
+            matches = sorted(p.parent.glob("*_configuration.toml"))
+            toml_file = matches[0] if matches else None
 
-        resolved_ch_num = ch_num if ch_num is not None else int(meta_row.get("channel_number", 0))
-        resolved_frametime_s = float(frametime_s if frametime_s is not None else meta_row["timebase"])
-        resolved_n_presamples = int(n_presamples if n_presamples is not None else meta_row["npresamples"])
-        resolved_n_samples = int(n_samples if n_samples is not None else meta_row["nsamples"])
+        cfg: dict[str, Any] = {}
+        if toml_file is not None and toml_file.exists():
+            with toml_file.open("rb") as f:
+                cfg = tomllib.load(f)
+
+        inferred_ch = misc.str2channum(p)
+        if ch_num is not None:
+            resolved_ch_num = int(ch_num)
+        elif inferred_ch is not None:
+            resolved_ch_num = inferred_ch
+        elif cfg.get("Channels"):
+            resolved_ch_num = int(cfg["Channels"][0])
+        else:
+            resolved_ch_num = 0
+        resolved_frametime_s = float(frametime_s if frametime_s is not None else cfg["Timebase"])
+        resolved_n_presamples = int(n_presamples if n_presamples is not None else cfg["Npresamples"])
+        resolved_n_samples = int(n_samples if n_samples is not None else cfg["Nsamples"])
         resolved_subframediv = (
             subframediv
             if subframediv is not None
-            else (int(meta_row["subframediv"]) if meta_row.get("subframediv") is not None else None)
+            else (int(cfg["SubFrameDivisions"]) if cfg.get("SubFrameDivisions") is not None else None)
         )
 
-        header_df = pl.DataFrame(meta_row) if meta_row else pl.DataFrame()
+        header_df = pl.DataFrame({k: [v] for k, v in cfg.items()}) if cfg else pl.DataFrame()
         header = ChannelHeader(
             description=p.name,
             data_source=str(p),

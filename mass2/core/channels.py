@@ -20,6 +20,7 @@ import io
 import os
 import pathlib
 import platform
+import tomllib
 import warnings
 from pathlib import Path
 from zipfile import ZipFile
@@ -523,7 +524,7 @@ class Channels:
         arrow_paths: Iterable[str | Path],
         description: str,
         ch_nums: Iterable[int] | None = None,
-        metadata_path: str | Path | None = None,
+        config_path: str | Path | None = None,
         chan_col: str = "channel_number",
         pulse_col: str = "pulse",
         max_pulses: int | None = None,
@@ -569,20 +570,24 @@ class Channels:
         channels: dict[int, Channel] = {}
 
         for path in paths:
+            cfg = _load_arrow_config(path.parent, config_path=config_path)
             framer = ArrowFile.open(path, chan_num=None, chan_col=chan_col, pulse_col=pulse_col)
             schema_names = framer.lf.collect_schema().names()
 
             if chan_col in schema_names:
                 file_chans = requested_chans
                 if file_chans is None:
-                    ch_series = framer.lf.select(pl.col(chan_col)).unique().collect()[chan_col]
-                    file_chans = [int(v) for v in ch_series.to_list() if v is not None]
+                    if cfg.get("Channels"):
+                        file_chans = [int(c) for c in cfg["Channels"]]
+                    else:
+                        ch_series = framer.lf.select(pl.col(chan_col)).unique().collect()[chan_col]
+                        file_chans = [int(v) for v in ch_series.to_list() if v is not None]
 
                 for ch_num in file_chans:
                     ch = Channel.from_arrow(
                         path,
                         ch_num=ch_num,
-                        metadata_path=metadata_path,
+                        config_path=config_path,
                         chan_col=chan_col,
                         pulse_col=pulse_col,
                         max_pulses=max_pulses,
@@ -597,7 +602,7 @@ class Channels:
                 ch = Channel.from_arrow(
                     path,
                     ch_num=None,
-                    metadata_path=metadata_path,
+                    config_path=config_path,
                     chan_col=chan_col,
                     pulse_col=pulse_col,
                     max_pulses=max_pulses,
@@ -617,7 +622,7 @@ class Channels:
         limit: int | None = None,
         exclude_ch_nums: list[int] | None = None,
         include_ch_nums: list[int] | None = None,
-        metadata_path: str | Path | None = None,
+        config_path: str | Path | None = None,
         chan_col: str = "channel_number",
         pulse_col: str = "pulse",
         max_pulses: int | None = None,
@@ -676,11 +681,9 @@ class Channels:
         if include_ch_nums is not None:
             target_chans = [c for c in include_ch_nums if c not in excluded]
         elif excluded:
-            meta_file = Path(metadata_path) if metadata_path is not None else (folder / "channel_metadata.parquet")
-            if meta_file.exists():
-                meta_df = pl.read_parquet(meta_file)
-                if "channel_number" in meta_df.columns:
-                    target_chans = [int(c) for c in meta_df["channel_number"].to_list() if int(c) not in excluded]
+            cfg = _load_arrow_config(folder, config_path=config_path)
+            if cfg.get("Channels"):
+                target_chans = [int(c) for c in cfg["Channels"] if int(c) not in excluded]
 
         description = f"from_arrow_folder {pulse_folder=}"
         print(f"{description}")
@@ -689,7 +692,7 @@ class Channels:
             arrow_paths,
             description=description,
             ch_nums=target_chans,
-            metadata_path=metadata_path,
+            config_path=config_path,
             chan_col=chan_col,
             pulse_col=pulse_col,
             max_pulses=max_pulses,
@@ -761,7 +764,8 @@ class Channels:
         Channels
             New `Channels` instance with updated `NoiseModel` on each channel.
         """
-        pulse_length = self.ch0.n_samples
+        if pulse_length is None:
+            pulse_length = self.ch0.n_samples
         resolved_cache = (
             Path(cache_path)
             if cache_path is not None
@@ -1512,3 +1516,17 @@ def map_channels(
 
     new_bad_channels = mass2.misc.merge_dicts_ordered_by_keys(channels_obj.bad_channels, failed)
     return Channels(new_channels, channels_obj.description, bad_channels=new_bad_channels)
+
+
+def _load_arrow_config(folder: Path, config_path: str | Path | None = None) -> dict[str, Any]:
+    """Load *_configuration.toml if available."""
+    toml_file: Path | None
+    if config_path is not None:
+        toml_file = Path(config_path)
+    else:
+        matches = sorted(folder.glob("*_configuration.toml"))
+        toml_file = matches[0] if matches else None
+    if toml_file is not None and toml_file.exists():
+        with toml_file.open("rb") as f:
+            return tomllib.load(f)
+    return {}
