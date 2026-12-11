@@ -244,14 +244,12 @@ def test_get_parser_and_arrow_parquet_roundtrip(tmp_path: Path) -> None:
     arrow_back = tmp_path / "arrow_back"
     arrow_in.mkdir()
 
-    pl.DataFrame({"channel_number": [0, 1]}).write_parquet(arrow_in / "channel_metadata.parquet")
     (arrow_in / "run001_experiment_state.txt").write_text("s", encoding="utf-8")
     (arrow_in / "run001_external_trigger.bin").write_bytes(b"t")
     pl.DataFrame({"pulse": [[1, 2], [3, 4]], "subframecount": [1, 2]}).write_ipc(arrow_in / "run001_chan0.arrow")
 
     af.arrow_parquet(arrow_in, parquet_out, arrow2parquet=True, force=False)
     assert (parquet_out / "run001_chan0.parquet").exists()
-    assert (parquet_out / "channel_metadata.parquet").exists()
     assert (parquet_out / "run001_experiment_state.txt").exists()
     assert (parquet_out / "run001_external_trigger.bin").exists()
 

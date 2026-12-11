@@ -769,7 +769,7 @@ def main_parquet2arrow() -> None:
 def arrow_parquet(base: Path, out: Path, arrow2parquet: bool, dry_run: bool = False, force: bool = False) -> None:
     """Convert channel Arrow IPC files to Parquet or Parquet files to Arrow IPC.
 
-    Also copies matching auxiliary files (``channel_metadata.parquet``,
+    Also copies matching auxiliary files (``*_configuration.toml``,
     ``*experiment_state.txt``, and ``*external_trigger*.bin``) from ``base``
     to ``out``.
 
@@ -793,7 +793,7 @@ def arrow_parquet(base: Path, out: Path, arrow2parquet: bool, dry_run: bool = Fa
         out.mkdir(parents=True, exist_ok=True)
 
     # Copy auxiliary files
-    files_to_copy = {"channel_metadata.parquet", "*experiment_state.txt", "*external_trigger*.bin"}
+    files_to_copy = {"*_configuration.toml", "*experiment_state.txt", "*external_trigger*.bin"}
     for pattern in files_to_copy:
         for f in base.glob(pattern):
             newpath = out / f.name

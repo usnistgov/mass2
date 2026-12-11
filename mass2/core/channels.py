@@ -534,7 +534,7 @@ class Channels:
 
         Handles both single-channel Arrow files and mixed-channel Arrow stream files.
         When a file contains a ``chan_col`` column and ``ch_nums`` (or channel numbers
-        from ``channel_metadata.parquet``) is specified, extracts each requested channel
+        from ``*_configuration.toml``) is specified, extracts each requested channel
         and concatenates across multiple files when the same channel appears in more
         than one file.
 
@@ -546,11 +546,11 @@ class Channels:
             Description stored on the resulting ``Channels`` object.
         ch_nums : Iterable[int] | None, optional
             Specific channel numbers to extract from multi-channel files. If ``None``,
-            attempts to discover channel numbers from ``channel_metadata.parquet`` or
+            attempts to discover channel numbers from ``*_configuration.toml`` or
             the file's ``chan_col`` column; if the file has no ``chan_col``, loads it
             as a single-channel file, by default ``None``.
-        metadata_path : str | Path | None, optional
-            Optional path to ``channel_metadata.parquet``, by default ``None``.
+        config_path : str | Path | None, optional
+            Optional path to ``*_configuration.toml``, by default ``None``.
         chan_col : str, optional
             Name of the integer channel column in multi-channel files,
             by default ``"channel_number"``.
@@ -646,9 +646,9 @@ class Channels:
             Channel numbers to exclude; defaults to empty when ``None``, by default ``None``.
         include_ch_nums : list[int] | None, optional
             If provided, include only these channel numbers, by default ``None``.
-        metadata_path : str | Path | None, optional
-            Optional path to ``channel_metadata.parquet``; defaults to
-            ``<pulse_folder>/channel_metadata.parquet`` if present, by default ``None``.
+        config_path : str | Path | None, optional
+            Optional path to ``*_configuration.toml``; defaults to
+            ``<pulse_folder>/*_configuration.toml`` if present, by default ``None``.
         chan_col : str, optional
             Name of the integer channel column in mixed-channel files,
             by default ``"channel_number"``.
