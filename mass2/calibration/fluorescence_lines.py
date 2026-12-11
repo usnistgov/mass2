@@ -136,8 +136,7 @@ class SpectralLine:
 
         if self.reference_amplitude_type == AmplitudeType.LORENTZIAN_INTEGRAL_INTENSITY:
             return self.reference_amplitude
-
-        assert NotImplementedError(f"{self.reference_amplitude_type=} unknown")
+        raise NotImplementedError(f"{self.reference_amplitude_type=} unknown")
 
     @cached_property
     def normalized_lorentzian_integral_intensity(self) -> NDArray:

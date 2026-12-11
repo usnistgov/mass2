@@ -36,6 +36,7 @@ from .optimal_filtering import FilterMaker
 from .drift_correction import DriftCorrectStep, TimeDriftCorrectStep
 from .recipe import Recipe, RecipeStep, SummarizeStep, ChangeTimeZoneStep
 from .noise_algorithms import NoiseModel
+from .noise_channel import NoiseChannel
 
 _local_timezone_name = tzlocal.get_localzone_name()
 
@@ -122,10 +123,22 @@ class Channel:
             if isinstance(dtype, pl.Array) and dtype.size != self.header.n_samples:
                 raise ValueError(f"Column '{pulse_col}' has array width {dtype.size} but header.n_samples={self.header.n_samples}")
 
+    def to_noisechannel(self) -> NoiseChannel:
+        """Convert a normal Channel to a NoiseChannel"""
+        return NoiseChannel(df=self.df, header_df=self.header.df, frametime_s=self.header.frametime_s, pulseframer=self.pulseframer)
+
     @property
     def shortname(self) -> str:
         """A short name for this channel, suitable for plot titles."""
         return self.header.description
+
+    @property
+    def file_prefix(self) -> str:
+        """The data source's file prefix, everything before the _chanXYZ.suffix"""
+        if not self.header.data_source:
+            return ""
+        fname = Path(self.header.data_source).name
+        return "".join(fname.split("_chan")[:-1])
 
     @property
     def ch_num(self) -> int:

@@ -9,12 +9,14 @@ import pylab as plt
 import polars as pl
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import marimo as mo
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Generator
 from dataclasses import dataclass
+from pathlib import Path
 
 
 def plot_zoomable() -> None:
@@ -120,6 +122,42 @@ def plot_a_vs_b_series(a: pl.Series, b: pl.Series, axis: plt.Axes | None = None,
     axis.plot(a, b, ".", label=b.name, **plotkwarg)
     axis.set_xlabel(a.name)
     axis.set_ylabel(b.name)
+
+
+def str2channum(filename: str | Path) -> int | None:
+    """Find the channel number in a filename, of form *_chan{channum}.*
+    Parameters
+    ----------
+    filename : str
+        Search the stem of this string for ending in *chan{digits}
+    Returns
+    -------
+    int | None
+        The channel number, or None if cannot be computed
+    """
+    stem = Path(filename).stem
+    match = re.search(r".*chan(\d+)$", stem)
+    if match:
+        return int(match.group(1))
+    return None
+
+
+def chanfile_prefix(filename: str | Path, chantext: str = "chan") -> str | None:
+    """Find the Dastard prefix for a file of the form {prefix}_{chantext}{digits}.{suffix}
+    Parameters
+    ----------
+    filename : str | Path
+        Filename to analyize
+    Returns
+    -------
+    str | None
+        The prefix, or None if cannot be computed
+    """
+    stem = Path(filename).stem
+    matches = re.search(rf"^(.*)_{chantext}\d+$", stem)
+    if not matches:
+        return None
+    return matches.group(1)
 
 
 def launch_examples() -> None:
@@ -245,6 +283,28 @@ class PulseDataFramer(ABC):
         """Raise ValueError unless `nrows` equals the number of raw pulse records."""
         if nrows != self.npulses:
             raise ValueError(f"Dataframe has {nrows} rows but the raw pulse source has {self.npulses} records")
+
+
+@dataclass(frozen=True)
+class DataFramerPolars(PulseDataFramer):
+    """Use this to yield pulse records from a polars Series. Helps to make it easy to run
+    a RecipeStep when the raw pulse data is already stored in polars.
+    """
+
+    ds: pl.Series
+
+    @property
+    def npulses(self) -> int:
+        return len(self.ds)
+
+    def load_raw_chunk(self, start: int, stop: int, step: int = 1, extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        return pl.DataFrame(self.ds[start:stop:step])
+
+    def load_raw_pulse(self, id: int, extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        return pl.DataFrame(self.ds[id])
+
+    def load_raw_pulses(self, ids: Iterable[int], extra_fields: Iterable[str] = []) -> pl.DataFrame:
+        return pl.DataFrame([self.ds[id] for id in ids])
 
 
 @dataclass(frozen=True)

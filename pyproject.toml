@@ -27,7 +27,7 @@ dependencies = [
     "packaging",
     "polars>1.40",
     "progress",
-    "pulsedata @ git+https://github.com/ggggggggg/pulsedata#egg=pulsedata",
+    "pulsedata @ git+https://github.com/ggggggggg/pulsedata",
     "pyarrow>23.0.0",
     "pyqt5",
     "pyyaml",
