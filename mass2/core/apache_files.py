@@ -36,20 +36,19 @@ See especially the scripts `ljh2arrow` `arrow2parquet` and `parquet2arrow`
 """
 
 
-def _validate_channel_filter(lf: pl.LazyFrame, chan_col: str, chan_num: int | None) -> pl.LazyFrame:
+def _validate_channel_filter(lf: pl.LazyFrame, pulse_col: str, chan_col: str, chan_num: int | None) -> pl.LazyFrame:
     """Filter a Polars LazyFrame to an exact integer match on ``chan_col`` when ``chan_num`` is given."""
+    schema = lf.collect_schema()
+    if pulse_col not in schema:
+        raise KeyError(f"pulse column '{pulse_col}' not in polars schema")
     if chan_num is None:
         return lf
     if isinstance(chan_num, bool) or not isinstance(chan_num, int):
         raise TypeError(f"chan_num must be an int or None, got {type(chan_num).__name__}")
-    schema = lf.collect_schema()
-    if chan_col not in schema:
-        # Single-channel file without a channel column: no row filtering needed.
-        return lf
-    dtype = schema[chan_col]
-    if not dtype.is_integer():
-        raise TypeError(f"Expected integer dtype for {chan_col!r}, got {dtype}")
-    return lf.filter(pl.col(chan_col) == pl.lit(chan_num, dtype=dtype))
+    channum_dtype = schema[chan_col]
+    if not channum_dtype.is_integer():
+        raise TypeError(f"Expected integer dtype for {chan_col!r}, got {channum_dtype}")
+    return lf.filter(pl.col(chan_col) == pl.lit(chan_num, dtype=channum_dtype))
 
 
 @dataclass(frozen=True)
@@ -146,7 +145,7 @@ class ArrowFeatherFile(ArrowFile):
 
     def __post_init__(self) -> None:
         """Initialize the filtered LazyFrame and cache the filtered pulse count."""
-        lf = _validate_channel_filter(pl.scan_ipc(self.path), self.chan_col, self.chan_num)
+        lf = _validate_channel_filter(pl.scan_ipc(self.path), self.pulse_col, self.chan_col, self.chan_num)
         npulses = int(lf.select(pl.len()).collect().item())
         object.__setattr__(self, "_lf", lf)
         object.__setattr__(self, "_npulses", npulses)
@@ -270,7 +269,7 @@ class ArrowStreamFile(ArrowFile):
         raw_df = pl.from_arrow(table)
         if not isinstance(raw_df, pl.DataFrame):
             raise TypeError(f"Expected Polars DataFrame from Arrow table, got {type(raw_df).__name__}")
-        lf = _validate_channel_filter(raw_df.lazy(), self.chan_col, self.chan_num)
+        lf = _validate_channel_filter(raw_df.lazy(), self.pulse_col, self.chan_col, self.chan_num)
         object.__setattr__(self, "_df", lf.collect())
 
     @property

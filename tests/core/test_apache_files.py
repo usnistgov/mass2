@@ -468,7 +468,13 @@ def test_invalid_channel_filter_arguments(tmp_path: Path) -> None:
         ArrowFile.open(p, chan_num=1.0)  # ty: ignore[invalid-argument-type]
 
     with pytest.raises(KeyError):
+        ArrowFile.open(p, chan_num=0, pulse_col="nonexistent_col")
+
+    # It's an error to name a chan_col wrong only when choosing a single chan_num
+    with pytest.raises(KeyError):
         ArrowFile.open(p, chan_num=0, chan_col="nonexistent_col")
+    ArrowFile.open(p, chan_num=None, chan_col="nonexistent_col")
+    ArrowFile.open(p, chan_num=0, chan_col="channel_number")
 
     float_chan_path = tmp_path / "float_chan.arrow"
     pl.DataFrame({"pulse": [[1, 2]], "channel_number": [1.0]}).write_ipc(float_chan_path)
