@@ -410,14 +410,19 @@ def copy_experiment_state(base_dir: Path | str, output: Path | str) -> None:
 
     Parameters
     ----------
-    base_dir : Path
+    base_dir : Path | str
         The input directory containing the experiment state files.
-    output : Path
+    output : Path | str
         The output directory where the files will be copied.
     """
+    out_dir = Path(output).resolve()
     state_files = Path(base_dir).glob("*_experiment_state.txt")
     for sf in state_files:
-        shutil.copy(sf, output)
+        src = sf.resolve()
+        dst = out_dir / sf.name
+        if src == dst:
+            continue
+        shutil.copy(src, dst)
 
 
 def generate_ljh_metadata_df(ljh: dict[int, LJHFile]) -> pl.DataFrame:
