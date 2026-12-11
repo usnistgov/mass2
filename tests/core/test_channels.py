@@ -70,20 +70,28 @@ def dummy_channel(npulses=100, seed=4, signal=np.zeros(50, dtype=np.int16), ch_n
     return ch
 
 
-def _write_arrow_metadata(folder: pathlib.Path, ch_nums: list[int], n_samples: int = 50, n_presamples: int = 25) -> pathlib.Path:
-    """Write a channel_metadata.parquet file matching the schema in Arrow docs."""
-    meta_df = pl.DataFrame({
-        "channel_number": ch_nums,
-        "timebase": [1e-5] * len(ch_nums),
-        "nsamples": [n_samples] * len(ch_nums),
-        "npresamples": [n_presamples] * len(ch_nums),
-        "subframediv": [10] * len(ch_nums),
-        "filename": [f"chan_{c}.arrow" for c in ch_nums],
-        "ljh_version": ["2.2"] * len(ch_nums),
-    })
-    meta_path = folder / "channel_metadata.parquet"
-    meta_df.write_parquet(meta_path)
-    return meta_path
+def _write_arrow_config(
+    folder: pathlib.Path,
+    ch_nums: list[int],
+    n_samples: int = 50,
+    n_presamples: int = 25,
+    timebase: float = 1e-5,
+    subframediv: int = 10,
+    prefix: str = "run0001",
+) -> pathlib.Path:
+    """Write a *_configuration.toml file matching the ljh2arrow configuration format."""
+    cfg_path = folder / f"{prefix}_configuration.toml"
+    channels_str = ", ".join(str(c) for c in ch_nums)
+    content = (
+        f"Datecode = 'unknown'\n"
+        f"Timebase = {timebase}\n"
+        f"Nsamples = {n_samples}\n"
+        f"Npresamples = {n_presamples}\n"
+        f"Channels = [{channels_str}]\n"
+        f"SubFrameDivisions = {subframediv}\n"
+    )
+    cfg_path.write_text(content, encoding="utf-8")
+    return cfg_path
 
 
 def _write_arrow_feather(path: pathlib.Path, data: dict[str, object]) -> pathlib.Path:
@@ -111,7 +119,7 @@ def test_channel_from_arrow_single_channel_and_metadata(tmp_path: pathlib.Path) 
     ch = dummy_channel(npulses=12, ch_num=7)
     assert ch.pulseframer is not None
     pulses = ch.pulseframer.load_raw_chunk(0, ch.npulses)["pulse"].to_list()
-    _write_arrow_metadata(tmp_path, [7], n_samples=ch.n_samples, n_presamples=ch.n_presamples)
+    _write_arrow_config(tmp_path, [7], n_samples=ch.n_samples, n_presamples=ch.n_presamples)
     arrow_path = _write_arrow_feather(
         tmp_path / "run_chan7.arrow",
         {
@@ -120,7 +128,7 @@ def test_channel_from_arrow_single_channel_and_metadata(tmp_path: pathlib.Path) 
         },
     )
 
-    loaded = mass2.Channel.from_arrow(arrow_path, ch_num=7)
+    loaded = mass2.Channel.from_arrow(arrow_path, ch_num=None)
     assert loaded.ch_num == 7
     assert loaded.npulses == 12
     assert loaded.n_samples == ch.n_samples
@@ -139,7 +147,7 @@ def test_channels_from_arrow_paths_and_folder(tmp_path: pathlib.Path) -> None:
     assert ch0.pulseframer is not None and ch1.pulseframer is not None
     p0 = ch0.pulseframer.load_raw_chunk(0, 6)["pulse"].to_list()
     p1 = ch1.pulseframer.load_raw_chunk(0, 6)["pulse"].to_list()
-    _write_arrow_metadata(folder, [0, 1], n_samples=ch0.n_samples, n_presamples=ch0.n_presamples)
+    _write_arrow_config(folder, [0, 1], n_samples=ch0.n_samples, n_presamples=ch0.n_presamples)
 
     s0 = _write_arrow_stream(
         folder / "run_0000.arrows_timeorder",
