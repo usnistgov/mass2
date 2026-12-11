@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.2"
+__generated_with = "0.26.1"
 app = marimo.App(width="medium", app_title="MASS v2 intro")
 
 
@@ -14,7 +14,6 @@ def _(mo):
       * online (aka realtime) analysis
       * easily supporting different analysis chains
     """)
-    return
 
 
 @app.cell
@@ -41,7 +40,6 @@ def _(mo):
     # Load data
     Here we load the data, then we explore the internals a bit to show how MASS is built.
     """)
-    return
 
 
 @app.cell
@@ -70,7 +68,6 @@ def _(mo):
       `data.transform_channels` returns a `Channels`. There is no mutation, and we can't
       re-use variable names in a reactive notebook, so we store the result in a new variable `data2`.
     """)
-    return
 
 
 @app.cell
@@ -108,7 +105,6 @@ def _(data, mass2, mo, plt):
 @app.cell
 def _(df3peak):
     df3peak
-    return
 
 
 @app.cell
@@ -152,7 +148,6 @@ def _(data2, mass2):
     _ch2.step_plot(-1)
 
     mass2.show()
-    return
 
 
 @app.cell(hide_code=True)
@@ -162,13 +157,11 @@ def _(mo):
 
     Internally, the data is stored in polars `DataFrame`s. Lets take a look. To access the dataframe for one channel we do `data2.channels[4102].df`. In `marimo` we can get a nice UI element to browse through the data by returning the `DataFrame` as the last element in a cell.
     """)
-    return
 
 
 @app.cell
 def _(data2):
     data2.channels[4102].df
-    return
 
 
 @app.cell
@@ -178,7 +171,6 @@ def _(data2, mo):
 
         {data2.channels[4102].step_summary()=}
     """)
-    return
 
 
 @app.cell
@@ -214,7 +206,6 @@ def _(data2, dropdown_ch, dropdown_col, mo, plt):
 @app.cell
 def _(result):
     result.fit_report()
-    return
 
 
 @app.cell
@@ -222,7 +213,6 @@ def _(mo):
     mo.md(r"""
     # plot a noise spectrum
     """)
-    return
 
 
 @app.cell
@@ -237,7 +227,6 @@ def _(ch, mo, plt):
         plt.xlabel("Frequency (Hz)")
     plot_noise()
     mo.mpl.interactive(plt.gcf())
-    return
 
 
 @app.cell
@@ -248,7 +237,6 @@ def _(mo):
 
     `ch = data.channels[4102]` is one way to access the `Channel` from before all the analysis steps. Notice how it only has 3 columns, instead of the many you see for `data.channels[4102]`. The display of steps could really be improved!
     """)
-    return
 
 
 @app.cell
@@ -273,7 +261,6 @@ def _(mo):
 
     below we apply all the steps that were saved in data2 to our orignial channel, which recall was saved in `data`.
     """)
-    return
 
 
 @app.cell
@@ -292,13 +279,11 @@ def _(mo):
     mo.md("""
     # make sure the results are the same!
     """)
-    return
 
 
 @app.cell
 def _(ch2, data2):
     ch2.df == data2.channels[4102].df
-    return
 
 
 @app.cell
@@ -314,7 +299,6 @@ def _(ch2):
         raise
     else:
         Exception("this was supposed to throw!")
-    return
 
 
 @app.cell
@@ -326,7 +310,6 @@ def _(data, data2, mo, np):
 
     `{np.shares_memory(data.channels[4102].df["subframecount"].to_numpy(), data2.channels[4102].df["subframecount"].to_numpy())=}`
     """)
-    return
 
 
 @app.cell
@@ -334,28 +317,24 @@ def _(mo):
     mo.md("""
     # step plots
     """)
-    return
 
 
 @app.cell
 def _(ch2, mo, plt):
     ch2.step_plot(4)
     mo.mpl.interactive(plt.gcf())
-    return
 
 
 @app.cell
 def _(ch2, mo, plt):
     ch2.step_plot(5)
     mo.mpl.interactive(plt.gcf())
-    return
 
 
 @app.cell
 def _(ch2, mo, plt):
     ch2.step_plot(2)
     mo.mpl.interactive(plt.gcf())
-    return
 
 
 @app.cell
@@ -370,13 +349,11 @@ def _(mo):
     is passed on a per function basis, and is not generally stored, although some steps will store the `use_expr`
     provided during that step. Many functions have something like `plot(df.filter(good_expr).filter(use_expr))` in them.
     """)
-    return
 
 
 @app.cell
 def _(ch2):
     ch2.good_expr
-    return
 
 
 @app.cell
@@ -397,13 +374,11 @@ def _(ch3, mo, plt):
     # but is improved when we learn just from it's energy range
     ch3.step_plot(6)
     mo.mpl.interactive(plt.gcf())
-    return
 
 
 @app.cell
 def _(ch3):
     ch3.steps[6].use_expr
-    return
 
 
 @app.cell
@@ -411,7 +386,6 @@ def _(ch3, mo):
     mo.md(f"""
     {str(ch3.good_expr)=} remains unchanged
     """)
-    return
 
 
 @app.cell
@@ -419,7 +393,6 @@ def _(data2):
     # here we have a very simple experiment_state_file
     df_es = data2.get_experiment_state_df()
     df_es
-    return
 
 
 @app.cell
@@ -444,7 +417,6 @@ def _(data3):
     # and we downselect to just to columns we want for further processing
     dfg = data3.dfg().select("timestamp", "energy_5lagy_dc", "state_label", "ch_num")
     dfg
-    return
 
 
 @app.cell
@@ -461,7 +433,6 @@ def _(mo):
      * start automated tests
      * open multi ljh example
     """)
-    return
 
 
 @app.cell
@@ -471,7 +442,6 @@ def _(mo):
     first we show off the MultiFit class, then we use it to run a fine calibration step
     then we use the same multifit spec to calibrate our data, and make the debug plot
     """)
-    return
 
 
 @app.cell
@@ -497,7 +467,6 @@ def _(multifit_with_results):
     assert cu_result.params["fwhm"].value < 3.55
     # this is super weird, depending on what energies we use for drift correction, we get rather different resolutions,
     # including Cu being better than Mn, and we can do sub-3eV Mn
-    return
 
 
 @app.cell
@@ -520,7 +489,6 @@ def _(data3, multifit):
 def _(data4, mo, plt):
     data4.channels[4102].step_plot(6)
     mo.mpl.interactive(plt.gcf())
-    return
 
 
 @app.cell
@@ -532,7 +500,6 @@ def _(data4):
 @app.cell
 def _(mass2, steps_dict):
     mass2.safe_dill.dump_signed(steps_dict, filename="example_steps_dict.pkl")
-    return
 
 
 @app.cell
@@ -540,7 +507,6 @@ def _(data4):
     data4.dfg().select(
         "timestamp", "energy2_5lagy_dc", "state_label", "ch_num"
     ).write_parquet("example_result.parquet")
-    return
 
 
 @app.cell
@@ -552,7 +518,6 @@ def _(mo):
     For now the steps and df history are dropped, since it's not quite clear how to use them helpfully.
     Internally this relies on polars ability to concat `DataFrame`s without allocation.
     """)
-    return
 
 
 @app.cell
@@ -560,7 +525,6 @@ def _(ch):
     # here we concatenate two channels and check that the length has double
     ch_concat = ch.concat_ch(ch)
     assert 2 * len(ch.df) == len(ch_concat.df)
-    return
 
 
 @app.cell
@@ -569,7 +533,6 @@ def _(data4):
     # (remember, this is the df of good pulses) has doubled
     data_concat = data4.concat_data(data4)
     assert 2 * len(data4.dfg()) == len(data_concat.dfg())
-    return
 
 
 @app.cell
@@ -577,7 +540,6 @@ def _(mo):
     mo.md(r"""
     # final coadded spectrum
     """)
-    return
 
 
 @app.cell
@@ -585,7 +547,6 @@ def _(data4, mo, plt):
     _result = data4.linefit("MnKAlpha", col="energy2_5lagy_dc")
     _result.plotm()
     mo.mpl.interactive(plt.gcf())
-    return
 
 
 @app.cell
@@ -602,14 +563,12 @@ def _(ch6, mass2, np):
         indicator, uncorrected, bin_edges=np.arange(0, 9000, 1), fwhm_in_bin_number_units=4
     )
     print(dc_result)
-    return
 
 
 @app.cell
 def _(ch6, mo, np, plt):
     ch6.plot_hist("energy_5lagy_dc", np.arange(0, 10000, 1))
     mo.mpl.interactive(plt.gcf())
-    return
 
 
 @app.cell
@@ -653,7 +612,6 @@ def _(ch6, mass2, mo, np, pl, plt):
 @app.cell
 def _(ch8):
     ch8.df
-    return
 
 
 @app.cell
@@ -671,13 +629,11 @@ def _(ch8, mo, plt):
     result4.plotm()
     # fig4 = plt.gcf()
     mo.vstack([mo.mpl.interactive(fig) for fig in [fig2, fig3]])
-    return
 
 
 @app.cell
 def _(data):
-    data.ch0.header.df["Filename"][0]
-    return
+    data.ch0.meta.data_source
 
 
 if __name__ == "__main__":

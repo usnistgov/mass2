@@ -50,23 +50,23 @@ def dummy_channel(npulses=100, seed=4, signal=np.zeros(50, dtype=np.int16), ch_n
     n = len(signal)
     noise_traces = np.asarray(rng.standard_normal((npulses, n)) * 20 + 5000, dtype=np.int16)
     pulse_traces = np.outer(rng.uniform(0.8, 1.2, size=npulses), signal).astype(np.int16)
-    header_df = pl.DataFrame()
     frametime_s = 1e-5
-    df_noise = dummy_dataframe(len(noise_traces))
-    noise_ch = mass2.NoiseChannel(df_noise, header_df, frametime_s, pulseframer=PulseDataFromNumpy(noise_traces))
-    noise_model = noise_ch.model_noise(pulse_length=n, max_order=n - 5)
-    header = mass2.ChannelHeader(
+
+    meta = mass2.ChannelMetadata(
         "dummy for test",
         data_source=None,
         ch_num=ch_num,
         frametime_s=frametime_s,
         n_presamples=n // 2,
         n_samples=n,
-        df=header_df,
     )
+    df_noise = dummy_dataframe(len(noise_traces))
+    noise_ch = mass2.NoiseChannel(df_noise, meta, pulseframer=PulseDataFromNumpy(noise_traces))
+    noise_model = noise_ch.model_noise(pulse_length=n, max_order=n - 5)
+
     pulseframer = PulseDataFromNumpy(pulse_traces + noise_traces)
     df = dummy_dataframe(pulseframer.npulses)
-    ch = mass2.Channel(df, header, npulses=npulses, noise=noise_model, pulseframer=pulseframer)
+    ch = mass2.Channel(df, meta, npulses=npulses, noise=noise_model, pulseframer=pulseframer)
     return ch
 
 
@@ -308,23 +308,24 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
     npulses = 250
     noise_traces = rng.standard_normal((npulses, n))
     pulse_traces = np.tile(signal, (npulses, 1)) + noise_traces
-    header_df = pl.DataFrame({"continuous": [True]})
     frametime_s = 1e-5
-    df_noise = dummy_dataframe(npulses)
-    noise_ch = mass2.NoiseChannel(df_noise, header_df, frametime_s, PulseDataFromNumpy(noise_traces))
-    noise_model2 = noise_ch.model_noise(pulse_length=n)
-    header = mass2.ChannelHeader(
+
+    meta = mass2.ChannelMetadata(
         "dummy for test",
         data_source=None,
         ch_num=0,
         frametime_s=frametime_s,
         n_presamples=n // 2,
         n_samples=n,
-        df=header_df,
+        extra_metadata={"continuous": True},
     )
+
+    df_noise = dummy_dataframe(npulses)
+    noise_ch = mass2.NoiseChannel(df_noise, meta, PulseDataFromNumpy(noise_traces))
+    noise_model2 = noise_ch.model_noise(pulse_length=n)
     df = dummy_dataframe(npulses)
     pulseframer = PulseDataFromNumpy(pulse_traces)
-    ch = mass2.Channel(df, header, npulses=npulses, noise=noise_model2, pulseframer=pulseframer)
+    ch = mass2.Channel(df, meta, npulses=npulses, noise=noise_model2, pulseframer=pulseframer)
     ch = ch.filter5lag()
     step: mass2.core.OptimalFilterStep = ch.steps[-1]  # type: ignore
     assert isinstance(step, mass2.core.OptimalFilterStep)
@@ -344,14 +345,20 @@ def test_follow_mass_filtering_rst():  # noqa: PLR0914
 
 def test_get_pulses_2d():
     rng = np.random.default_rng(1)
-    header_df = pl.DataFrame()
-    frametime_s = 0.5
     npulses = 10
+    frametime_s = 0.5
+    meta = mass2.ChannelMetadata(
+        "dummy for test",
+        data_source=None,
+        ch_num=0,
+        frametime_s=frametime_s,
+        n_presamples=npulses // 2,
+        n_samples=npulses,
+        extra_metadata={"continuous": True},
+    )
     noise_traces = rng.standard_normal((npulses, 5))
     df_noise = dummy_dataframe(npulses)
-    noise_ch = mass2.NoiseChannel(
-        df=df_noise, header_df=header_df, frametime_s=frametime_s, pulseframer=PulseDataFromNumpy(noise_traces)
-    )
+    noise_ch = mass2.NoiseChannel(df=df_noise, meta=meta, pulseframer=PulseDataFromNumpy(noise_traces))
     pulses = noise_ch.get_records_2d()
     assert pulses.shape[0] == 10
     assert pulses.shape[1] == 5
@@ -600,12 +607,12 @@ def test_save_analysis(tmpdir):
 
     restored_ch = data2.channels[ch_num]
     assert len(restored_ch.df) == len(ch.df)
-    assert restored_ch.header.ch_num == ch_num
+    assert restored_ch.meta.ch_num == ch_num
     assert_frame_equal(restored_ch.df, ch.df, check_column_order=False)
 
     restored_ch2 = data2.bad_channels[bad_num]
     assert len(restored_ch2.ch.df) == len(ch2.df)
-    assert restored_ch2.ch.header.ch_num == bad_num
+    assert restored_ch2.ch.meta.ch_num == bad_num
     assert_frame_equal(restored_ch2.ch.df, ch2.df)
 
 
@@ -626,7 +633,7 @@ def test_save_analysis_with_ljh(tmpdir):
     data2 = mass2.Channels.load_analysis(actual_savefile)
 
     restored_ch = data2.channels[4109]
-    assert restored_ch.header.ch_num == 4109
+    assert restored_ch.meta.ch_num == 4109
     assert len(restored_ch.df) == len(ch.df)
     assert_frame_equal(restored_ch.df, ch.df, check_column_order=False)
 
@@ -714,7 +721,7 @@ def test_channel_mismatched_n_samples():
     assert ch.pulseframer is not None
     raw_df = ch.pulseframer.load_raw_chunk(0, ch.npulses)
     ch = dataclasses.replace(ch, df=ch.df.with_columns(raw_df))
-    bad_header = dataclasses.replace(ch.header, n_samples=ch.header.n_samples + 1)
+    bad_header = dataclasses.replace(ch.meta, n_samples=ch.meta.n_samples + 1)
     with pytest.raises(ValueError, match="n_samples"):
         mass2.Channel(ch.df, bad_header, npulses=ch.npulses, noise=ch.noise)
 
@@ -772,8 +779,8 @@ def test_flux_jump_correction_non_time_ordered_data():
     ptm_jumpy[10:20] += 2 * PERIOD
     info = {"pretrig_mean": ptm_jumpy, "subframecount": np.arange(Npulses) * 10000000}
     df = pl.DataFrame(info)
-    header = mass2.ChannelHeader("", None, 100, 1e-5, 100, 200, pl.DataFrame())
-    ch = mass2.Channel(df, header, Npulses)
+    meta = mass2.ChannelMetadata("", None, 100, 1e-5, 100, 200)
+    ch = mass2.Channel(df, meta, Npulses)
 
     assert np.all(df["pretrig_mean"].to_numpy() == ptm_jumpy)
     ch1 = ch.correct_pretrig_mean_jumps(period=PERIOD)
@@ -799,6 +806,6 @@ def test_pretrig_mean_jump_fix_without_subframecount():
     ptm = np.arange(20.0) * 30 % 256 + 1000
     for col in ("framecount", "timestamp"):
         df = pl.DataFrame({"pretrig_mean": ptm, col: np.arange(20)})
-        ch = mass2.Channel(df, mass2.ChannelHeader("", None, 1, 1e-5, 100, 200, pl.DataFrame()), 20)
+        ch = mass2.Channel(df, mass2.ChannelMetadata("", None, 100, 1e-5, 100, 200), 20)
         out = ch.correct_pretrig_mean_jumps(period=256).df["ptm_jf"].to_numpy()
         assert np.allclose(out, np.unwrap(ptm % 256, period=256))

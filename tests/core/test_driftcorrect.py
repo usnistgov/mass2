@@ -12,18 +12,16 @@ current_dir = Path(__file__).parent.resolve()
 
 
 def channel_from_df(df, ch_num: int = 0, n_presamples: int = 1, n_samples: int = 2):
-    header_df = pl.DataFrame()
     frametime_s = 1e-5
-    header = mass2.ChannelHeader(
+    meta = mass2.ChannelMetadata(
         description="from npy arrays",
         data_source=None,
         ch_num=ch_num,
         frametime_s=frametime_s,
         n_presamples=n_presamples,
         n_samples=n_samples,
-        df=header_df,
     )
-    ch = mass2.Channel(df, header, npulses=len(df), noise=None)
+    ch = mass2.Channel(df, meta, npulses=len(df), noise=None)
     return ch
 
 

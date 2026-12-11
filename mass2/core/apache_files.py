@@ -10,16 +10,20 @@ import pyarrow.parquet as pq
 import re
 import shutil
 import time
+import tomllib
 import tzlocal
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
+
 
 from .ljhutil import filename_glob_expand
 from .ljhfiles import LJHFile
-from .misc import PulseDataFramer
+from .misc import PulseDataFramer, str2channum
+from .channel_metadata import ChannelMetadata
 
 
 _local_timezone_name = tzlocal.get_localzone_name()
@@ -352,6 +356,51 @@ class ArrowStreamFile(ArrowFile):
             return self._select_columns(self._df.clear(), extra_fields)
         idx_arr = np.asarray(id_list, dtype=np.int64)
         return self._select_columns(self._df[idx_arr], extra_fields)
+
+
+def load_channel_metadata_from_toml(
+    path: str | Path,
+    ch_num: int | None = None,
+    config_path: str | Path | None = None,
+    config: dict[str, Any] | None = None,
+) -> ChannelMetadata:
+    """Build ChannelMetadata for `path` from a pre-loaded config dict or *_configuration.toml."""
+    p = Path(path)
+    cfg: dict[str, Any]
+    if config is not None:
+        cfg = config
+    else:
+        toml_file: Path | None
+        if config_path is not None:
+            toml_file = Path(config_path)
+        else:
+            matches = sorted(p.parent.glob("*_configuration.toml"))
+            toml_file = matches[0] if matches else None
+        cfg = {}
+        if toml_file is not None and toml_file.exists():
+            with toml_file.open("rb") as f:
+                cfg = tomllib.load(f)
+
+    inferred_ch = str2channum(p)
+    if ch_num is not None:
+        resolved_ch = int(ch_num)
+    elif inferred_ch is not None:
+        resolved_ch = inferred_ch
+    elif cfg.get("Channels"):
+        resolved_ch = int(cfg["Channels"][0])
+    else:
+        resolved_ch = 0
+
+    raw_subdiv = cfg.get("SubFrameDivisions")
+    return ChannelMetadata(
+        description=p.name,
+        data_source=str(p),
+        ch_num=resolved_ch,
+        frametime_s=float(cfg["Timebase"]),
+        n_presamples=int(cfg["Npresamples"]),
+        n_samples=int(cfg["Nsamples"]),
+        subframediv=int(raw_subdiv) if raw_subdiv is not None else None,
+    )
 
 
 def translate_external_trigger(args: argparse.Namespace) -> None:

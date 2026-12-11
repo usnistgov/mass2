@@ -205,11 +205,10 @@ later_data = data
 data_merged = data.concat_data(later_data)
 ```
 
-The most important part of each `Channel` object is the underlying per-pulse dataframe. This code prints that `DataFrame`, then the facts specific to the sensor channel as a whole, first as an object, then a dataframe:
+The most important part of each `Channel` object is the underlying per-pulse dataframe. This code prints that `DataFrame`, then the facts specific to the sensor channel as a whole:
 ```python
 print(ch.df)
-print(ch.header)
-print(ch.header.df)
+print(ch.meta)
 
 # Here are the pulse dataframe's column names, the contents of the subframecount column, and the min/mean/max of the timestamp columns
 print(ch.df.columns)
@@ -301,7 +300,7 @@ hist_range = np.percentile(prms, [0.5, 99.5])
 bin_edges = np.linspace(hist_range[0], hist_range[1], 1000)
 ch.plot_hist("pulse_rms", bin_edges)
 plt.xlabel("Pulse rms (arbs)")
-plt.title(f"The middle 99% of pulse rms values for channel {ch.header.ch_num}")
+plt.title(f"The middle 99% of pulse rms values for channel {ch.ch_num}")
 ```
 
 You may either re-use the same variable name, e.g., `data=data.do_something()` here, or use a new variable name such as `data2`. Most operations only _add_ to the fields in a data frame, without modifying or removing any existing fields, so preserving the old object is not usually useful. It can be useful to build up an analysis in stages, however, checkpointing with new variables names as you go. Many of the example notebooks use `data`, `data2`, `data3` as checkpoints.
@@ -349,7 +348,7 @@ plt.title("Noise power spectral density")
 plt.ylabel("Noise PSD (arbs$^2$ / Hz)")
 
 plt.subplot(212)
-t_ms = (np.arange(ch.header.n_samples) - ch.header.n_presamples) * maker.sample_time_sec * 1000
+t_ms = (np.arange(ch.n_samples) - ch.n_presamples) * maker.sample_time_sec * 1000
 plt.plot(t_ms, maker.signal_model, "r")
 plt.title("Model pulse")
 plt.xlabel("Time after trigger (ms)")

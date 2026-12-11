@@ -30,7 +30,8 @@ from rich.progress import Progress, TaskID
 
 import mass2
 from .apache_files import ArrowFile
-from .channel import Channel, ChannelHeader, BadChannel, ExtTriggerControl
+from .channel import Channel, BadChannel, ExtTriggerControl
+from .channel_metadata import ChannelMetadata
 from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
 from .recipe import Recipe
@@ -129,8 +130,8 @@ class Channels:
         for ch_num, channel in self.channels.items():
             df = channel.df.filter(channel.good_expr).select(pl.exclude(exclude))
             # key_series = pl.Series("key", dtype=pl.Int64).extend_constant(key, len(df))
-            assert ch_num == channel.header.ch_num
-            ch_series = pl.Series("ch_num", dtype=pl.Int64).extend_constant(channel.header.ch_num, len(df))
+            assert ch_num == channel.meta.ch_num
+            ch_series = pl.Series("ch_num", dtype=pl.Int64).extend_constant(channel.meta.ch_num, len(df))
             dfs.append(df.with_columns(ch_series))
         return pl.concat(dfs)
 
@@ -264,7 +265,7 @@ class Channels:
             ch = self.channels[ch_num]
             y = ch.last_filter
             if y is not None:
-                x = np.arange(len(y)) - ch.header.n_presamples + (ch.header.n_samples - len(y)) // 2
+                x = np.arange(len(y)) - ch.meta.n_presamples + (ch.meta.n_samples - len(y)) // 2
                 axis.plot(x, y, color=colormap(i / n_expected), label=f"Chan {ch_num}")
         axis.legend()
         axis.set_xlabel("Samples after trigger")
@@ -296,7 +297,7 @@ class Channels:
             axis = fig.subplots()
 
         plot_these_chan = self._limited_chan_list(limit, channels)
-        frametime_ms = self.channels[plot_these_chan[0]].header.frametime_s * 1e3
+        frametime_ms = self.channels[plot_these_chan[0]].meta.frametime_s * 1e3
 
         def samples2ms(s: ArrayLike) -> ArrayLike:
             return np.asarray(s) * frametime_ms
@@ -310,7 +311,7 @@ class Channels:
         n_expected = len(plot_these_chan)
         for i, ch_num in enumerate(plot_these_chan):
             ch = self.channels[ch_num]
-            x = np.arange(ch.header.n_samples) - ch.header.n_presamples
+            x = np.arange(ch.meta.n_samples) - ch.meta.n_presamples
             y = ch.last_avg_pulse
             if y is not None:
                 axis.plot(x, y, color=colormap(i / n_expected), label=f"Chan {ch_num}")
@@ -454,9 +455,9 @@ class Channels:
         channels: dict[int, Channel] = {}
         for path in off_paths:
             ch = Channel.from_off(mass2.core.OffFile(str(path)))
-            if ch.header.ch_num in channels:
-                raise ValueError(f"more than one OFF file has channel number {ch.header.ch_num} (latest: {path})")
-            channels[ch.header.ch_num] = ch
+            if ch.meta.ch_num in channels:
+                raise ValueError(f"more than one OFF file has channel number {ch.meta.ch_num} (latest: {path})")
+            channels[ch.meta.ch_num] = ch
         return cls(channels, description)
 
     @classmethod
@@ -465,9 +466,9 @@ class Channels:
         channels: dict[int, Channel] = {}
         for path in ljh_paths:
             ch = Channel.from_ljh(path)
-            if ch.header.ch_num in channels:
-                raise ValueError(f"more than one LJH file has channel number {ch.header.ch_num} (latest: {path})")
-            channels[ch.header.ch_num] = ch
+            if ch.meta.ch_num in channels:
+                raise ValueError(f"more than one LJH file has channel number {ch.meta.ch_num} (latest: {path})")
+            channels[ch.meta.ch_num] = ch
         return cls(channels, description)
 
     @classmethod
@@ -608,11 +609,11 @@ class Channels:
                     pulse_col=pulse_col,
                     max_pulses=max_pulses,
                 )
-                if requested_chans is not None and ch.header.ch_num not in requested_chans:
+                if requested_chans is not None and ch.meta.ch_num not in requested_chans:
                     continue
-                if ch.header.ch_num in channels:
-                    raise ValueError(f"more than one Arrow file has channel number {ch.header.ch_num} (latest: {path})")
-                channels[ch.header.ch_num] = ch
+                if ch.meta.ch_num in channels:
+                    raise ValueError(f"more than one Arrow file has channel number {ch.meta.ch_num} (latest: {path})")
+                channels[ch.meta.ch_num] = ch
 
         return cls(channels, description)
 
@@ -712,8 +713,10 @@ class Channels:
         return channels_obj
 
     def get_an_ljh_path(self) -> Path:
-        """Return the path to a representative one of the LJH files used to create this Channels object."""
-        return pathlib.Path(self.ch0.header.df["Filename"][0])
+        """Return the path to a representative one of the files used to create this Channels object."""
+        if self.ch0.meta.data_source is None:
+            raise ValueError("no on-disk file exists for this Channels object")
+        return pathlib.Path(self.ch0.meta.data_source)
 
     def get_path_in_output_folder(self, filename: str | Path) -> Path:
         """Return a path in an output folder named like the run number, sibling to the LJH folder."""
@@ -923,7 +926,7 @@ class Channels:
         def load_recipes(channel: Channel) -> Channel:
             """Return a copy of one Channel object with Recipe steps added to it"""
             try:
-                steps = steps_dict[channel.header.ch_num]
+                steps = steps_dict[channel.meta.ch_num]
             except KeyError:
                 raise Exception("steps dict did not contain steps for this ch_num")
             return channel.with_steps(steps)
@@ -986,9 +989,12 @@ class Channels:
         return self.with_steps_dict(steps)
 
     def parent_folder_path(self) -> pathlib.Path:
-        """Return the parent folder of the LJH files used to create this Channels object. Specifically, the
+        """Return the parent folder of the files used to create this Channels object. Specifically, the
         `self.ch0` channel's directory is used (normally the answer would be the same for all channels)."""
-        parent_folder_path = pathlib.Path(self.ch0.header.df["Filename"][0]).parent.parent
+        if self.ch0.meta.data_source is None:
+            raise ValueError("no on-disk file exists for this Channels object")
+
+        parent_folder_path = pathlib.Path(self.ch0.meta.data_source).parent
         print(f"{parent_folder_path=}")
         return parent_folder_path
 
@@ -1007,9 +1013,9 @@ class Channels:
             assert other_ch.n_samples == ch.n_samples
             combined_df = mass2.core.misc.concat_dfs_with_concat_state(ch.df, other_ch.df)
             combined_pulseframer = mass2.core.misc.concat_pulseframers([ch.pulseframer, other_ch.pulseframer])
-            sources = ch.header.leaf_data_sources() + other_ch.header.leaf_data_sources()
-            header = dataclasses.replace(ch.header, data_source=None, pulse_data_sources=sources)
-            new_ch = dataclasses.replace(ch, header=header, df=combined_df, npulses=len(combined_df), pulseframer=combined_pulseframer)
+            sources = ch.meta.leaf_data_sources() + other_ch.meta.leaf_data_sources()
+            meta = dataclasses.replace(ch.meta, data_source=None, pulse_data_sources=sources)
+            new_ch = dataclasses.replace(ch, meta=meta, df=combined_df, npulses=len(combined_df), pulseframer=combined_pulseframer)
             new_channels[ch_num] = new_ch
         bad = mass2.misc.merge_dicts_ordered_by_keys(self.bad_channels, other_data.bad_channels)
         return mass2.Channels(new_channels, self.description + other_data.description, bad_channels=bad)
@@ -1017,7 +1023,7 @@ class Channels:
     @classmethod
     def from_oneChannel(cls, ch: Channel) -> Channels:
         "Create a Channels object from a single Channel object"
-        return Channels({ch.ch_num: ch}, ch.header.description)
+        return Channels({ch.ch_num: ch}, ch.meta.description)
 
     @classmethod
     def combine_channels(cls, sourcename: str, constituents: dict[str, Channels]) -> Channels:
@@ -1064,22 +1070,15 @@ class Channels:
         dfs: dict[int, pl.DataFrame] = {keys[0]: df for (keys, df) in keys_df.items()}
         channels: dict[int, Channel] = {}
         for ch_num, df in dfs.items():
-            header_df = pl.DataFrame({
-                "Channel": [ch_num],
-                "Timebase": [frametime_s],
-                "Presamples": [n_presamples],
-                "Total Samples": [n_samples],
-            })
             channels[ch_num] = Channel(
                 df,
-                header=ChannelHeader(
-                    description="from df",
+                meta=ChannelMetadata(
+                    description="from a pl.DataFrame",
                     data_source=None,
                     ch_num=ch_num,
                     frametime_s=frametime_s,
                     n_presamples=n_presamples,
                     n_samples=n_samples,
-                    df=header_df,
                 ),
                 npulses=len(df),
             )
@@ -1156,7 +1155,7 @@ class Channels:
             else:
                 df = ch.df.drop("pulse", strict=False)
             if ch.pulseframer is not None and ch.pulseframer.npulses != len(df):
-                warnings.warn(f"channel {ch.header.ch_num}: rows and raw records differ; no raw-data mapping saved", stacklevel=2)
+                warnings.warn(f"channel {ch.meta.ch_num}: rows and raw records differ; no raw-data mapping saved", stacklevel=2)
                 df = df.drop("_raw_source", "_raw_row", strict=False)
             elif ch.pulseframer is not None and "_raw_row" not in df.columns:
                 source, raw, _ = raw_location(ch.pulseframer, np.arange(len(df)))
@@ -1232,7 +1231,7 @@ class Channels:
             raw_row = df["_raw_row"].to_numpy() if "_raw_row" in df else None
             df_with_raw_location = df
             df = df.drop("_raw_source", "_raw_row", strict=False)
-            sources = ch.header.pulse_data_sources
+            sources = ch.meta.pulse_data_sources
             if sources is not None:
                 restored_parts = [_reload_leaf_chan(src) for src in sources]
                 found_parts = [part for part in restored_parts if part is not None]
@@ -1246,7 +1245,7 @@ class Channels:
                         pulseframer = pulseframer.select_rows(rows) if pulseframer is not None else None
                     df = df.with_columns(raw_df.select(pl.exclude(df.columns)))
             else:
-                ljh_backed_chan = _reload_leaf_chan(ch.header.data_source)
+                ljh_backed_chan = _reload_leaf_chan(ch.meta.data_source)
                 if ljh_backed_chan is not None:
                     raw_df = ljh_backed_chan.df
                     pulseframer = ljh_backed_chan.pulseframer
@@ -1254,12 +1253,12 @@ class Channels:
                         raw_df = raw_df[raw_row]
                         pulseframer = pulseframer.select_rows(raw_row) if pulseframer is not None else None
                     df = df.with_columns(raw_df.select(pl.exclude(df.columns)))
-            reloadable = any(src is not None and src.endswith((".ljh", ".noi")) for src in ch.header.leaf_data_sources())
+            reloadable = any(src is not None and src.endswith((".ljh", ".noi")) for src in ch.meta.leaf_data_sources())
             if pulseframer is None and reloadable:
                 df = df_with_raw_location
             df_history = [df] * len(ch.steps)
-            if ch.header.noise_data_source is not None and os.path.exists(ch.header.noise_data_source):
-                noise = mass2.NoiseChannel.from_ljh(ch.header.noise_data_source)
+            if ch.meta.noise_data_source is not None and os.path.exists(ch.meta.noise_data_source):
+                noise = mass2.NoiseChannel.from_ljh(ch.meta.noise_data_source)
                 noise_model = noise.model_noise(pulse_length=ch.n_samples)
                 ch = dataclasses.replace(ch, noise=noise_model)
             return dataclasses.replace(ch, df=df, df_history=df_history, pulseframer=pulseframer)

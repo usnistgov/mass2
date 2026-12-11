@@ -24,6 +24,7 @@ from rich.progress import (
 )
 
 import mass2
+from .channel_metadata import ChannelMetadata
 from .misc import PulseDataFramer
 from .noise_algorithms import ARNoiseWhitener, EmpiricalToeplitzNoiseModel, NoiseModel
 
@@ -33,8 +34,7 @@ class NoiseChannel:
     """A class to represent a channel with noise data only, and to analyze its noise characteristics."""
 
     df: pl.DataFrame  # DO NOT MUTATE THIS!!!
-    header_df: pl.DataFrame  # DO NOT MUTATE THIS!!
-    frametime_s: float
+    meta: ChannelMetadata
     pulseframer: PulseDataFramer | None = None
     path: str | None = None
     channum: int = -1
@@ -220,18 +220,21 @@ class NoiseChannel:
     @property
     def is_continuous(self) -> bool:
         "Whether this channel is continuous data (True) or triggered records with arbitrary gaps (False)."
-        if "continuous" in self.header_df:
-            return self.header_df["continuous"][0]
+        if "continuous" in self.meta.extra_metadata:
+            return self.meta.extra_metadata["continuous"]
         return False
+
+    @property
+    def frametime_s(self) -> float:
+        "Sample (or frame) period in seconds, from the file header"
+        return self.meta.frametime_s
 
     @classmethod
     def from_ljh(cls, path: str | Path, transform_raw: Callable | None = None) -> NoiseChannel:
         """Create a NoiseChannel by loading data from the given LJH file path."""
         ljh = mass2.LJHFile.open(path)
-        df, header_df = ljh.to_polars()
-        noise_channel = cls(
-            df, header_df, header_df["Timebase"][0], path=str(path), channum=ljh.channum, pulseframer=ljh, transform_raw=transform_raw
-        )
+        df, meta = ljh.to_polars()
+        noise_channel = cls(df, meta, path=str(path), channum=ljh.channum, pulseframer=ljh, transform_raw=transform_raw)
         return noise_channel
 
     def __getstate__(self) -> dict[str, Any]:
