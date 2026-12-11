@@ -2,6 +2,8 @@
 Data structures and methods for handling a single microcalorimeter channel's pulse data and metadata.
 """
 
+from __future__ import annotations
+
 import dataclasses
 import os
 import lmfit
@@ -87,7 +89,7 @@ class ChannelHeader:
         return (self.data_source,)
 
     @classmethod
-    def from_ljh_header_df(cls, df: pl.DataFrame) -> "ChannelHeader":
+    def from_ljh_header_df(cls, df: pl.DataFrame) -> ChannelHeader:
         """Construct from the LJH header dataframe as returned by LJHFile.to_polars()"""
         filepath = df["Filename"][0]
         return cls(
@@ -162,7 +164,7 @@ class Channel:
         "Samples per pulse, from the file header"
         return self.header.n_samples
 
-    def head(self, n: int) -> "Channel":
+    def head(self, n: int) -> Channel:
         "Return a new Channel, using only the first `n` pulse records (or if n<0, then all but the last abs(n))."
         if self.pulseframer is not None:
             self.pulseframer.check_rows(len(self.df))
@@ -170,7 +172,7 @@ class Channel:
         framer = self.pulseframer.select_rows(np.arange(len(df))) if self.pulseframer is not None else None
         return replace(self, df=df, npulses=len(df), pulseframer=framer)
 
-    def tail(self, n: int) -> "Channel":
+    def tail(self, n: int) -> Channel:
         "Return a new Channel, using only the last `n` pulse records (or if n<0, then all but the first abs(n))."
         if self.pulseframer is not None:
             self.pulseframer.check_rows(len(self.df))
@@ -180,7 +182,7 @@ class Channel:
         framer = self.pulseframer.select_rows(np.arange(start, orig_len)) if self.pulseframer is not None else None
         return replace(self, df=df, npulses=len(df), pulseframer=framer)
 
-    def sample(self, n: int | None, fraction: float | None = None) -> "Channel":
+    def sample(self, n: int | None, fraction: float | None = None) -> Channel:
         "Return a new Channel, using only a random selection of `n` pulse records."
         if self.pulseframer is not None:
             self.pulseframer.check_rows(len(self.df))
@@ -795,7 +797,7 @@ class Channel:
         ph_smoothing_fwhm: float,
         n_extra: int = 3,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Learn a rough calibration by trying all combinatorically possible peak assignments."""
         step = mass2.core.RoughCalibrationStep.learn_combinatoric(
             self,
@@ -817,7 +819,7 @@ class Channel:
         ph_smoothing_fwhm: float,
         n_extra: int = 3,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Learn a rough calibration by trying all combinatorically possible peak assignments,
         using known relative peak heights to limit the possibilities."""
         step = mass2.core.RoughCalibrationStep.learn_combinatoric_height_info(
@@ -843,7 +845,7 @@ class Channel:
         fwhm_pulse_height_units: float = 75,
         n_extra_peaks: int = 10,
         acceptable_rms_residual_e: float = 10,
-    ) -> "Channel":
+    ) -> Channel:
         """Learn a rough calibration by trying to assign the 3 brightest peaks,
         then fitting a line to those and looking for other peaks that fit that line.
         """
@@ -868,7 +870,7 @@ class Channel:
         calibrated_col: str | None = None,
         fwhm_pulse_height_units: float = 75,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Learn a rough calibration from a stepwise heuristic.
         A sequence of (sets of) lines are named, and identified with the N most intense lines in a given energy range.
         At each step, "energy range" is based on a calibration that comes from lines found in all previous steps.
@@ -907,7 +909,7 @@ class Channel:
         step = mass2.core.StepwiseCalStep.learn(self, plan, uncalibrated_col, calibrated_col, fwhm_pulse_height_units, use_expr)
         return self.with_step(step)
 
-    def with_step(self, step: RecipeStep) -> "Channel":
+    def with_step(self, step: RecipeStep) -> Channel:
         """Return a new Channel with the given step applied to generate new columns in the dataframe."""
         existing = set(step.output) & set(self.df.columns)
         if existing:
@@ -925,14 +927,14 @@ class Channel:
         )
         return ch2
 
-    def with_steps(self, steps: Recipe) -> "Channel":
+    def with_steps(self, steps: Recipe) -> Channel:
         """Return a new Channel with the given steps applied to generate new columns in the dataframe."""
         ch2 = self
         for step in steps:
             ch2 = ch2.with_step(step)
         return ch2
 
-    def with_good_expr(self, good_expr: pl.Expr, replace: bool = False) -> "Channel":
+    def with_good_expr(self, good_expr: pl.Expr, replace: bool = False) -> Channel:
         """Return a new Channel with the given good_expr, combined with the existing good_expr by "and",
         of by replacing it entirely if `replace` is True."""
         # the default value of self.good_expr is pl.lit(True)
@@ -945,14 +947,14 @@ class Channel:
             good_expr = good_expr.and_(self.good_expr)
         return dataclasses.replace(self, good_expr=good_expr)
 
-    def with_column_map_step(self, input_col: str, output_col: str, f: Callable) -> "Channel":
+    def with_column_map_step(self, input_col: str, output_col: str, f: Callable) -> Channel:
         """f should take a numpy array and return a numpy array with the same number of elements"""
         step = mass2.core.recipe.ColumnAsNumpyMapStep([input_col], [output_col], good_expr=self.good_expr, use_expr=pl.lit(True), f=f)
         return self.with_step(step)
 
     def with_good_expr_pretrig_rms_and_postpeak_deriv(
         self, n_sigma_pretrig_rms: float = 20, n_sigma_postpeak_deriv: float = 20, replace: bool = False
-    ) -> "Channel":
+    ) -> Channel:
         """Set good_expr to exclude pulses with pretrigger RMS or postpeak derivative above outlier-resistant thresholds."""
         max_postpeak_deriv = misc.outlier_resistant_nsigma_above_mid(
             self.df["postpeak_deriv"].to_numpy(), nsigma=n_sigma_postpeak_deriv
@@ -961,14 +963,14 @@ class Channel:
         good_expr = (pl.col("postpeak_deriv") < max_postpeak_deriv).and_(pl.col("pretrig_rms") < max_pretrig_rms)
         return self.with_good_expr(good_expr, replace)
 
-    def with_range_around_median(self, col: str, range_up: float, range_down: float) -> "Channel":
+    def with_range_around_median(self, col: str, range_up: float, range_down: float) -> Channel:
         """Set good_expr to exclude pulses with `col` outside the given range around its median."""
         med = np.nanmedian(self.df[col].to_numpy())
         return self.with_good_expr(pl.col(col).is_between(med - range_down, med + range_up))
 
     def with_good_expr_below_nsigma_outlier_resistant(
         self, col_nsigma_pairs: Iterable[tuple[str, float]], replace: bool = False, use_prev_good_expr: bool = True
-    ) -> "Channel":
+    ) -> Channel:
         """Set good_expr to exclude pulses with any of the given columns above outlier-resistant thresholds.
         Always sets lower limit at 0, so don't use for values that can be negative
         """
@@ -987,7 +989,7 @@ class Channel:
 
     def with_good_expr_nsigma_range_outlier_resistant(
         self, col_nsigma_pairs: Iterable[tuple[str, float]], replace: bool = False, use_prev_good_expr: bool = True
-    ) -> "Channel":
+    ) -> Channel:
         """Set good_expr to exclude pulses with any of the given columns above outlier-resistant thresholds.
         Always sets lower limit at 0, so don't use for values that can be negative
         """
@@ -1012,7 +1014,7 @@ class Channel:
             raw = self.transform_raw(raw)
         return int(np.median(raw.argmax(axis=1)))
 
-    def summarize_pulses(self, col: str = "pulse", pretrigger_ignore_samples: int = 0, peak_index: int | None = None) -> "Channel":
+    def summarize_pulses(self, col: str = "pulse", pretrigger_ignore_samples: int = 0, peak_index: int | None = None) -> Channel:
         """Summarize the pulses, adding columns for pulse height, pretrigger mean, etc."""
         if peak_index is None:
             peak_index = self.typical_peak_ind(col)
@@ -1034,9 +1036,7 @@ class Channel:
         )
         return self.with_step(step)
 
-    def correct_pretrig_mean_jumps(
-        self, uncorrected: str = "pretrig_mean", corrected: str = "ptm_jf", period: int = 4096
-    ) -> "Channel":
+    def correct_pretrig_mean_jumps(self, uncorrected: str = "pretrig_mean", corrected: str = "ptm_jf", period: int = 4096) -> Channel:
         """Correct pretrigger mean jumps in the raw pulse data, writing to a new column."""
         step = mass2.core.recipe.PretrigMeanJumpFixStep(
             inputs=[uncorrected, next(c for c in ("subframecount", "framecount", "timestamp") if c in self.df.columns)],
@@ -1047,7 +1047,7 @@ class Channel:
         )
         return self.with_step(step)
 
-    def with_select_step(self, col_expr_dict: dict[str, pl.Expr]) -> "Channel":
+    def with_select_step(self, col_expr_dict: dict[str, pl.Expr]) -> Channel:
         """
         This step is meant for interactive exploration; it's basically like the df.select() method, but it's saved as a step.
         """
@@ -1064,7 +1064,7 @@ class Channel:
         )
         return self.with_step(step)
 
-    def with_categorize_step(self, category_condition_dict: dict[str, pl.Expr], output_col: str = "category") -> "Channel":
+    def with_categorize_step(self, category_condition_dict: dict[str, pl.Expr], output_col: str = "category") -> Channel:
         """Add a recipe step that categorizes pulses based on the given conditions."""
         # ensure the first condition is True, to be used as a fallback
         first_expr = next(iter(category_condition_dict.values()))
@@ -1121,7 +1121,7 @@ class Channel:
         fourier: bool = False,
         cut_pre: int = 0,
         cut_post: int = 0,
-    ) -> "Channel":
+    ) -> Channel:
         """Compute a 5-lag optimal filter and apply it.
 
         Parameters
@@ -1196,7 +1196,7 @@ class Channel:
         longest_autocorr_filter: int = 10_000,
         cut_pre: int = 0,
         cut_post: int = 0,
-    ) -> "Channel":
+    ) -> Channel:
         """Compute a 1-lag optimal filter and apply it.
 
         Parameters
@@ -1329,7 +1329,7 @@ class Channel:
         peak_x_col: str = "ats_x",
         f_3db: float = 25e3,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Compute an arrival-time-safe (ATS) optimal filter and apply it.
 
         Parameters
@@ -1400,7 +1400,7 @@ class Channel:
         uncorrected_col: str = "5lagy",
         corrected_col: str | None = None,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Correct for gain drift correlated with the given indicator column."""
         # by defining a seperate learn method that takes ch as an argument,
         # we can move all the code for the step outside of Channel
@@ -1419,7 +1419,7 @@ class Channel:
         uncorrected_col: str = "5lagy_dc",
         corrected_col: str = "5lagy_tdc",
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Correct for gain drifing slowly with time."""
         # by defining a seperate learn method that takes ch as an argument,
         # we can move all the code for the step outside of Channel
@@ -1479,7 +1479,7 @@ class Channel:
         keep_posix_usec: bool = False,
         transform_raw: Callable | None = None,
         max_pulses: int | None = None,
-    ) -> "Channel":
+    ) -> Channel:
         """Load a Channel from an LJH file."""
         ljh = mass2.LJHFile.open(path, max_pulses=max_pulses)
         df, header_df = ljh.to_polars(keep_posix_usec=keep_posix_usec)
@@ -1495,7 +1495,7 @@ class Channel:
         return channel
 
     @classmethod
-    def from_off(cls, off: OffFile) -> "Channel":
+    def from_off(cls, off: OffFile) -> Channel:
         """Load a Channel from an OFF file."""
         assert off._mmap is not None
         df = pl.from_numpy(np.asarray(off._mmap))
@@ -1538,7 +1538,7 @@ class Channel:
         timestamps: bool = True,
         rescale: float = 1.0,
         noise_continuous: bool = False,
-    ) -> "Channel":
+    ) -> Channel:
         """Create a Channel object from a numpy *.npy file representing pulse records.
         Assume shape is (nsamples x npulses). If there are 3 dimensions, as with optical TES data,
         use array[0, :, :] as the pulse data. Because the numpy file is not stored with a header,
@@ -1637,7 +1637,7 @@ class Channel:
         pulse_col: str = "pulse",
         transform_raw: Callable | None = None,
         max_pulses: int | None = None,
-    ) -> "Channel":
+    ) -> Channel:
         """Load a Channel from an Arrow IPC Feather or Stream file.
 
         Reads pulse metadata into ``Channel.df`` while attaching an ``ArrowFile``
@@ -1739,11 +1739,11 @@ class Channel:
             return ch.head(max_pulses)
         return ch
 
-    def with_noise(self, noise_model: NoiseModel) -> "Channel":
+    def with_noise(self, noise_model: NoiseModel) -> Channel:
         return replace(self, noise=noise_model)
 
     @classmethod
-    def combine_channels(cls, sourcename: str, constituents: dict[str, "Channel"]) -> "Channel":
+    def combine_channels(cls, sourcename: str, constituents: dict[str, Channel]) -> Channel:
         """Combine 2 or more channels into 1 (they presumably correspond to one microcalorimeter used
         under different, discrete conditions). Add a new column to the combined channel's dataframe that
         tracks their names (i.e, their keys in the dictionary `constituents`). The constituents must have
@@ -1799,7 +1799,7 @@ class Channel:
         header = replace(combined_chan.header, data_source=None, pulse_data_sources=tuple(sources))
         return replace(combined_chan, header=header, df=df, npulses=len(df), pulseframer=combined_pulseframer)
 
-    def with_experiment_state_df(self, df_es: pl.DataFrame, force_timestamp_monotonic: bool = False) -> "Channel":
+    def with_experiment_state_df(self, df_es: pl.DataFrame, force_timestamp_monotonic: bool = False) -> Channel:
         """Add experiment states from an existing dataframe"""
         existing = (set(df_es.columns) - {"timestamp"}) & set(self.df.columns)
         if existing:
@@ -1829,7 +1829,7 @@ class Channel:
             df2 = df.join_asof(df_es, on="timestamp", strategy="backward").sort("_record").drop("_record")
         return self.with_replacement_df(df2)
 
-    def with_external_trigger_df(self, df_ext: pl.DataFrame, output_control: ExtTriggerControl) -> "Channel":
+    def with_external_trigger_df(self, df_ext: pl.DataFrame, output_control: ExtTriggerControl) -> Channel:
         """Add external trigger times from an existing dataframe"""
         df = self.df
         _subframediv = self.subframediv
@@ -1886,16 +1886,16 @@ class Channel:
         df2 = self.df.with_columns(df_subframe)
         return self.with_replacement_df(df2)
 
-    def with_replacement_df(self, df2: pl.DataFrame) -> "Channel":
+    def with_replacement_df(self, df2: pl.DataFrame) -> Channel:
         """Replace the dataframe with a new one, keeping all other attributes the same."""
         return dataclasses.replace(self, df=df2, npulses=len(df2))
 
-    def drop(self, *args: str) -> "Channel":
+    def drop(self, *args: str) -> Channel:
         "Return a Channel, after dropping one or more columns from the dataframe, by name"
         df = self.df.drop(*args)
         return self.with_replacement_df(df)
 
-    def with_columns(self, *exprs: pl.Expr | Iterable[pl.Expr] | pl.DataFrame, **named_exprs: pl.Expr) -> "Channel":
+    def with_columns(self, *exprs: pl.Expr | Iterable[pl.Expr] | pl.DataFrame, **named_exprs: pl.Expr) -> Channel:
         """Append expressions from *exprs or **named_exprs to the existing dataframe, preserving all other attributes.
 
         Possible uses include:
@@ -1914,7 +1914,7 @@ class Channel:
         previous_cal_step_index: int,
         calibrated_col: str,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Fit multiple spectral lines, to create a quadratic gain calibration."""
         step = MultiFitQuadraticGainStep.learn(
             self,
@@ -1931,7 +1931,7 @@ class Channel:
         previous_cal_step_index: int,
         calibrated_col: str,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Fit multiple spectral lines, to create a Mass1-style gain calibration."""
         step = MultiFitMassCalibrationStep.learn(
             self,
@@ -1942,7 +1942,7 @@ class Channel:
         )
         return self.with_step(step)
 
-    def concat_df(self, df: pl.DataFrame, pulseframer: PulseDataFramer | None = None) -> "Channel":
+    def concat_df(self, df: pl.DataFrame, pulseframer: PulseDataFramer | None = None) -> Channel:
         """Concat the given dataframe to the existing dataframe, keeping all other attributes the same.
         If the new frame `df` has a history and/or steps, those will be lost.
 
@@ -1973,7 +1973,7 @@ class Channel:
         # we won't copy over df_history and steps. I don't think you should use this when those are filled in?
         return ch2
 
-    def concat_ch(self, ch: "Channel") -> "Channel":
+    def concat_ch(self, ch: Channel) -> Channel:
         """Concat the given channel's dataframe (and raw-pulse source) to this one's, keeping all other
         attributes the same. If the new channel `ch` has a history and/or steps, those will be lost"""
         assert ch.frametime_s == self.frametime_s
@@ -1992,7 +1992,7 @@ class Channel:
         previous_cal_step_index: int,
         corrected_col: str | None = None,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "Channel":
+    ) -> Channel:
         """Apply phase correction to the given uncorrected column, where specific lines are used to judge the correction."""
         if corrected_col is None:
             corrected_col = uncorrected_col + "_pc"
@@ -2007,7 +2007,7 @@ class Channel:
         )
         return self.with_step(step)
 
-    def as_bad(self, error_type: type | None, error_msg: str, backtrace: str | None) -> "BadChannel":
+    def as_bad(self, error_type: type | None, error_msg: str, backtrace: str | None) -> BadChannel:
         """Return a BadChannel object, which wraps this Channel and includes error information."""
         return BadChannel(self, error_type, error_msg, backtrace)
 

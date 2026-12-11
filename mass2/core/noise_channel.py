@@ -2,6 +2,7 @@
 Hold a class to represent a channel with noise data only, and to analyze its noise characteristics.
 """
 
+from __future__ import annotations
 import multiprocessing as mp
 import numpy as np
 import os
@@ -224,7 +225,7 @@ class NoiseChannel:
         return False
 
     @classmethod
-    def from_ljh(cls, path: str | Path, transform_raw: Callable | None = None) -> "NoiseChannel":
+    def from_ljh(cls, path: str | Path, transform_raw: Callable | None = None) -> NoiseChannel:
         """Create a NoiseChannel by loading data from the given LJH file path."""
         ljh = mass2.LJHFile.open(path)
         df, header_df = ljh.to_polars()

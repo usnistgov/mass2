@@ -2,6 +2,7 @@
 Data structures and methods for handling a group of microcalorimeter channels.
 """
 
+from __future__ import annotations
 from dataclasses import dataclass, field
 import dataclasses
 from collections.abc import Callable, Iterable, Sequence, Iterator
@@ -59,7 +60,7 @@ def _release(version: str) -> str:
     return version.partition("+")[0].partition(".dev")[0]
 
 
-def _unpickle_analysis(pickled: bytes, saved_versions: dict[str, str], path: Path) -> "Channels":
+def _unpickle_analysis(pickled: bytes, saved_versions: dict[str, str], path: Path) -> Channels:
     """Unpickle a saved `Channels`; if that fails and the package versions differ, say so."""
     try:
         return dill.loads(pickled)
@@ -97,7 +98,7 @@ class Channels:
         """A representative data source's file prefix, everything before the _chanXYZ.suffix"""
         return self.ch0.file_prefix
 
-    def with_more_channels(self, more: "Channels") -> "Channels":
+    def with_more_channels(self, more: Channels) -> Channels:
         """Return a Channels object with additional Channels in it.
         New channels with the same number will overrule existing ones.
 
@@ -402,7 +403,7 @@ class Channels:
         use_multiprocessing: bool = False,
         max_workers: int | None = None,
         description: str = "Analyzing channels",
-    ) -> "Channels":
+    ) -> Channels:
         """Map function `f` over all channels, returning a new Channels object."""
         return map_channels(
             self,
@@ -413,7 +414,7 @@ class Channels:
             description=description,
         )
 
-    def set_bad(self, ch_num: int, msg: str, require_ch_num_exists: bool = True) -> "Channels":
+    def set_bad(self, ch_num: int, msg: str, require_ch_num_exists: bool = True) -> Channels:
         """Return a copy of this Channels object with the given channel number marked as bad."""
         new_channels = {}
         new_bad_channels = {}
@@ -448,7 +449,7 @@ class Channels:
         return id(self) == id(other)
 
     @classmethod
-    def from_off_paths(cls, off_paths: Iterable[str | Path], description: str) -> "Channels":
+    def from_off_paths(cls, off_paths: Iterable[str | Path], description: str) -> Channels:
         """Create an instance from a sequence of OFF-file paths"""
         channels: dict[int, Channel] = {}
         for path in off_paths:
@@ -459,7 +460,7 @@ class Channels:
         return cls(channels, description)
 
     @classmethod
-    def from_ljh_paths(cls, ljh_paths: Iterable[str | Path], description: str) -> "Channels":
+    def from_ljh_paths(cls, ljh_paths: Iterable[str | Path], description: str) -> Channels:
         """Create an instance from a sequence of LJH-file paths."""
         channels: dict[int, Channel] = {}
         for path in ljh_paths:
@@ -476,7 +477,7 @@ class Channels:
         limit: int | None = None,
         exclude_ch_nums: list[int] | None = None,
         include_ch_nums: list[int] | None = None,
-    ) -> "Channels":
+    ) -> Channels:
         """Create a `Channels` instance from a directory of pulse LJH files.
         (Noise is added later, optionally, using method `add_noise_analysis`)
 
@@ -528,7 +529,7 @@ class Channels:
         chan_col: str = "channel_number",
         pulse_col: str = "pulse",
         max_pulses: int | None = None,
-    ) -> "Channels":
+    ) -> Channels:
         """Create a ``Channels`` instance from a sequence of Arrow IPC file paths.
 
         Handles both single-channel Arrow files and mixed-channel Arrow stream files.
@@ -626,7 +627,7 @@ class Channels:
         chan_col: str = "channel_number",
         pulse_col: str = "pulse",
         max_pulses: int | None = None,
-    ) -> "Channels":
+    ) -> Channels:
         """Create a ``Channels`` instance from a directory of Arrow IPC files.
 
         Discovers Arrow files in ``pulse_folder`` (matching single-channel ``*_chan*.arrow``
@@ -733,7 +734,7 @@ class Channels:
         max_order: int = 256,
         noise_raw_prefix: str = "",
         noise_raw_suffix: str = "ljh",
-    ) -> "Channels":
+    ) -> Channels:
         """Return a copy of `self` with a `NoiseModel` attached to each channel.
 
         Looks up cached `NoiseModel` models in `noise_analysis.parquet` first using
@@ -829,7 +830,7 @@ class Channels:
         df_es = df_es.with_columns(df_labels)
         return df_es
 
-    def with_experiment_state_df(self, df_es: pl.DataFrame) -> "Channels":
+    def with_experiment_state_df(self, df_es: pl.DataFrame) -> Channels:
         """Return a copy of this Channels object with experiment state information added to each Channel.
 
         Parameters
@@ -849,7 +850,7 @@ class Channels:
             ch2s[ch_num] = ch.with_experiment_state_df(df_es)
         return dataclasses.replace(self, channels=ch2s)
 
-    def with_experiment_state_by_path(self, experiment_state_path: str | Path | None = None) -> "Channels":
+    def with_experiment_state_by_path(self, experiment_state_path: str | Path | None = None) -> Channels:
         """Return a copy of this Channels object with experiment state information added to each Channel.
 
         Parameters
@@ -869,7 +870,7 @@ class Channels:
         self,
         path: str | Path | None,
         output_control: ExtTriggerControl = ExtTriggerControl(),
-    ) -> "Channels":
+    ) -> Channels:
         """Return a copy of this Channels object with external trigger information added, loaded
         from the given path or EVENTUALLY (if None) inferring it from an LJH file (not yet implemented).
 
@@ -906,7 +907,7 @@ class Channels:
         })
         return self.with_external_trigger_df(df_ext, output_control)
 
-    def with_external_trigger_df(self, df_ext: pl.DataFrame, output_control: ExtTriggerControl) -> "Channels":
+    def with_external_trigger_df(self, df_ext: pl.DataFrame, output_control: ExtTriggerControl) -> Channels:
         """Return a copy of this Channels object with external trigger information added to each Channel,
         found from the given DataFrame. `output_columns` controls what columns to store."""
 
@@ -916,7 +917,7 @@ class Channels:
 
         return self.map(with_etrig_df)
 
-    def with_steps_dict(self, steps_dict: dict[int, Recipe]) -> "Channels":
+    def with_steps_dict(self, steps_dict: dict[int, Recipe]) -> Channels:
         """Return a copy of this Channels object with the given Recipe objects added to each Channel."""
 
         def load_recipes(channel: Channel) -> Channel:
@@ -961,7 +962,7 @@ class Channels:
         mass2.safe_dill.dump_signed(steps, filename=filename)
         return steps
 
-    def load_recipes(self, filename: str | Path, allow_untrusted: bool = False) -> "Channels":
+    def load_recipes(self, filename: str | Path, allow_untrusted: bool = False) -> Channels:
         """Return a copy of this Channels object with analysis recipes loaded from the indicated file
         and applied to each Channel.
 
@@ -991,7 +992,7 @@ class Channels:
         print(f"{parent_folder_path=}")
         return parent_folder_path
 
-    def concat_data(self, other_data: "Channels") -> "Channels":
+    def concat_data(self, other_data: Channels) -> Channels:
         """Return a new Channels object with data from this and the other Channels object concatenated together.
         Only channels that exist in both objects are included in the result."""
         # sorting here to show intention, but I think set is sorted by insertion order as
@@ -1014,12 +1015,12 @@ class Channels:
         return mass2.Channels(new_channels, self.description + other_data.description, bad_channels=bad)
 
     @classmethod
-    def from_oneChannel(cls, ch: Channel) -> "Channels":
+    def from_oneChannel(cls, ch: Channel) -> Channels:
         "Create a Channels object from a single Channel object"
         return Channels({ch.ch_num: ch}, ch.header.description)
 
     @classmethod
-    def combine_channels(cls, sourcename: str, constituents: dict[str, "Channels"]) -> "Channels":
+    def combine_channels(cls, sourcename: str, constituents: dict[str, Channels]) -> Channels:
         """Combine 2 or more compatible `mass2.Channels` objects into one. See `mass2.Channel.combine_channels()`
         for more info about what "compatible" might mean. Certainly all `Channel` objects should have equal
         `n_samples`, `n_presamples`, and `frametime_s`.
@@ -1056,7 +1057,7 @@ class Channels:
         n_presamples: int,
         n_samples: int,
         description: str = "from Channels.channels_from_df",
-    ) -> "Channels":
+    ) -> Channels:
         """Create a Channels object from a single DataFrame that holds data from multiple channels."""
         # requres a column named "ch_num" containing the channel number
         keys_df: dict[tuple, pl.DataFrame] = df_in.partition_by(by=["ch_num"], as_dict=True)
@@ -1190,7 +1191,7 @@ class Channels:
         os.replace(partial_path, zip_path)
 
     @staticmethod
-    def load_analysis(path: Path | str, allow_untrusted: bool = False) -> "Channels":
+    def load_analysis(path: Path | str, allow_untrusted: bool = False) -> Channels:
         """Load an analysis-in-progress from a zipfile
 
         Parameters
@@ -1329,7 +1330,7 @@ def _record_failure(
 def _run_in_worker(
     channel: Channel,
     f: Callable[[Channel], Channel],
-    recreate_framer: Callable[[], "PulseDataFramer"] | None,
+    recreate_framer: Callable[[], PulseDataFramer] | None,
 ) -> Channel:
     """Restore `pulseframer` in a worker process if needed and apply `f` to `channel`.
 
@@ -1456,14 +1457,14 @@ def _run_channel_map(
 
 
 def map_channels(
-    channels_obj: "Channels",
+    channels_obj: Channels,
     f: Callable[[Channel], Channel],
     *,
     allow_throw: bool = False,
     use_multiprocessing: bool = True,
     max_workers: int | None = None,
     description: str = "Analyzing channels",
-) -> "Channels":
+) -> Channels:
     """Apply `f` to each Channel in `channels_obj`, optionally using multiprocessing.
 
     Parameters

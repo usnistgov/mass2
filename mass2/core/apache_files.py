@@ -1,3 +1,4 @@
+from __future__ import annotations
 import argparse
 import glob
 import numpy as np
@@ -77,7 +78,7 @@ class ArrowFile(PulseDataFramer, ABC):
         chan_num: int | None = None,
         chan_col: str = "channel_number",
         pulse_col: str = "pulse",
-    ) -> "ArrowFile":
+    ) -> ArrowFile:
         """Open an Arrow IPC Feather or Stream file and return the matching ``ArrowFile`` subclass.
 
         Inspects the file header magic bytes to distinguish Feather (IPC file format,
