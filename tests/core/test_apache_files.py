@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
-from pathlib import Path
-from unittest.mock import patch
-
 import numpy as np
 import polars as pl
 import pyarrow as pa
-from pyarrow import ipc
 import pytest
+import tomllib
+
+from dataclasses import dataclass
+from pathlib import Path
+from pyarrow import ipc
+from unittest.mock import patch
+
 
 from mass2.core import apache_files as af
 from mass2.core.apache_files import ArrowFile, ArrowFeatherFile, ArrowStreamFile
@@ -144,21 +146,28 @@ def test_copy_experiment_state(tmp_path: Path) -> None:
     assert copied.read_text(encoding="utf-8") == "state=1"
 
 
-def test_generate_ljh_metadata_df() -> None:
-    f0 = FakeLJHFile.open("run001_chan0.ljh")
-    f2 = FakeLJHFile.open("run001_chan2.ljh")
-    df = af.generate_ljh_metadata_df({0: f0, 2: f2})  # ty: ignore[invalid-argument-type]
-    assert df.height == 2
-    assert set(df.columns) >= {
-        "channel_number",
-        "timebase",
-        "nsamples",
-        "npresamples",
-        "subframediv",
-        "filename",
-        "ljh_version",
-    }
-    assert df["channel_number"].to_list() == [0, 2]
+def test_configuration_toml_metadata(tmp_path: Path) -> None:
+    """Verify translate_ljh_files writes *_configuration.toml with expected keys and values."""
+    args = _make_args(tmp_path, mix=False)
+    Path(args.output).mkdir(parents=True, exist_ok=True)
+    for ch in (0, 2):
+        (Path(args.base_dir) / f"run001_chan{ch}.ljh").write_text("dummy", encoding="utf-8")
+
+    with patch.object(af, "LJHFile", FakeLJHFile):
+        af.translate_ljh_files(args)
+
+    toml_path = Path(args.output) / "run001_configuration.toml"
+    assert toml_path.exists()
+
+    with toml_path.open("rb") as f:
+        cfg = tomllib.load(f)
+
+    assert cfg["Datecode"] == "unknown"
+    assert cfg["Timebase"] == pytest.approx(1e-5)
+    assert cfg["Nsamples"] == 4
+    assert cfg["Npresamples"] == 1
+    assert cfg["Channels"] == [0, 2]
+    assert cfg["SubFrameDivisions"] == 10
 
 
 def test_convert_ljh_arrow_and_translate_ljh_files(tmp_path: Path) -> None:

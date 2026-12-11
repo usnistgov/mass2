@@ -425,32 +425,6 @@ def copy_experiment_state(base_dir: Path | str, output: Path | str) -> None:
         shutil.copy(src, dst)
 
 
-def generate_ljh_metadata_df(ljh: dict[int, LJHFile]) -> pl.DataFrame:
-    """Build a Polars DataFrame summarizing header metadata across LJH files.
-
-    Parameters
-    ----------
-    ljh : dict[int, LJHFile]
-        Mapping from channel number to an opened ``LJHFile`` instance.
-
-    Returns
-    -------
-    pl.DataFrame
-        DataFrame with columns ``channel_number``, ``timebase``, ``nsamples``,
-        ``npresamples``, ``subframediv``, ``filename``, and ``ljh_version``.
-    """
-    files = list(ljh.values())
-    return pl.DataFrame({
-        "channel_number": [f.channum for f in files],
-        "timebase": [f.timebase for f in files],
-        "nsamples": [f.nsamples for f in files],
-        "npresamples": [f.npresamples for f in files],
-        "subframediv": [f.subframediv for f in files],
-        "filename": [f.filename for f in files],
-        "ljh_version": [str(f.ljh_version) for f in files],
-    })
-
-
 def translate_ljh_files(args: argparse.Namespace) -> None:
     """Translate ``*_chan*.ljh`` files into Arrow IPC files plus a TOML configuration file.
 
