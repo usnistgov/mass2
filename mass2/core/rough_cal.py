@@ -982,6 +982,10 @@ class RoughCalibrationStep(RecipeStep):
 
 @dataclass(frozen=True)
 class StepwiseCalStep(RecipeStep):
+    """A step to perform a conversion of pulse heights to energies, where
+    the calibration is learned by finding peaks one after another, according to
+    the user's requirements."""
+
     plan: Sequence[tuple[AnchorLine, float | None, float | None]]
     fwhm_pulse_height_units: float
     calibration: mass2.calibration.EnergyCalibration
@@ -989,7 +993,7 @@ class StepwiseCalStep(RecipeStep):
     success: bool
 
     def calc_from_df(self, df: pl.DataFrame, pulseframer: PulseDataFramer | None = None) -> pl.DataFrame:
-        """Apply the stepwise rough calibration to a dataframe."""
+        """Apply the stepwise energy calibration to a dataframe."""
         inputs_np = [df[input].to_numpy() for input in self.inputs]
         out = self.ph2energy(inputs_np[0])
         df2 = pl.DataFrame({self.output[0]: out}).with_columns(df)
@@ -1101,16 +1105,14 @@ def learn_stepwise_cal(
 
 @dataclass(frozen=True)
 class UserCalibrationStep(RecipeStep):
-    """A step to perform a rough calibration of pulse heights to energies, where
-    the user computed the Calibration separately."""
+    """A step to perform a conversion of pulse heights to energies, where
+    the user has computed the Calibration separately."""
 
     calibration: EnergyCalibration
     ph2energy: Callable
 
     def calc_from_df(self, df: pl.DataFrame, pulseframer: PulseDataFramer | None = None) -> pl.DataFrame:
         """Apply the rough calibration to a dataframe."""
-        # only works with in memory data, but just takes it as numpy data and calls function
-        # is much faster than map_elements approach, but wouldn't work with out of core data without some extra book keeping
         inputs_np = [df[input].to_numpy() for input in self.inputs]
         out = self.ph2energy(inputs_np[0])
         df2 = pl.DataFrame({self.output[0]: out}).with_columns(df)
@@ -1118,17 +1120,11 @@ class UserCalibrationStep(RecipeStep):
 
     def dbg_plot(self, df_after: pl.DataFrame, **kwargs: Any) -> plt.Axes:
         """Create diagnostic plots of the rough calibration step."""
-        return self.dbg_plot_success(df_after, **kwargs)
-
-    def dbg_plot_success(self, df: pl.DataFrame, **kwargs: Any) -> plt.Axes:
-        """Create diagnostic plots of the rough calibration step, if it succeeded."""
         _, axs = plt.subplots(2, 1, figsize=(11, 6))
         if self.calibration is not None:
             self.calibration.plotgain(axis=axs[0])
         return axs
 
     def energy2ph(self, energy: ArrayLike) -> NDArray | float:
-        """Convert energy to pulse height using the fitted gain curve."""
-        if self.calibration is not None:
-            return self.calibration.energy2ph(energy)
-        return 0.0
+        """Inverse calibration: convert energy to pulse height using the fitted gain curve."""
+        return self.calibration.energy2ph(energy)
