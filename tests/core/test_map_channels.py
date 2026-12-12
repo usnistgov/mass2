@@ -2,7 +2,7 @@ import pytest
 import polars as pl
 
 from mass2 import Channels, Channel
-from mass2.core.channel import BadChannel, ChannelHeader
+from mass2.core.channel import BadChannel, ChannelMetadata
 from mass2.core.channels import map_channels
 
 
@@ -20,8 +20,8 @@ def test_map_channels_with_real_channels(use_multiprocessing):
     # Build 2-3 real Channel objects using your repo's standard constructor/helper
     channels: dict[int, Channel] = {}
     for cnum in (1, 2):
-        header = ChannelHeader("dummy", "no source", cnum, 1e-5, 500, 1000, pl.DataFrame())
-        ch = Channel(pl.DataFrame(), header, 100)
+        meta = ChannelMetadata("dummy", "no source", cnum, 1e-5, 500, 1000)
+        ch = Channel(pl.DataFrame(), meta, 100)
         channels[cnum] = ch
 
     chs = Channels(channels=channels, description="real channel test")
@@ -44,8 +44,8 @@ def _make_channels(
 ) -> Channels:
     channels: dict[int, Channel] = {}
     for cnum in cnums:
-        header = ChannelHeader("dummy", "no source", cnum, 1e-5, 500, 1000, pl.DataFrame())
-        channels[cnum] = Channel(pl.DataFrame(), header, 100)
+        meta = ChannelMetadata("dummy", "no source", cnum, 1e-5, 500, 1000)
+        channels[cnum] = Channel(pl.DataFrame(), meta, 100)
     data = Channels(
         channels=channels,
         description="real channel test",
@@ -57,7 +57,7 @@ def _make_channels(
 
 
 def _fail_on_ch2(ch: Channel) -> Channel:
-    if ch.header.ch_num == 2:
+    if ch.meta.ch_num == 2:
         return _failing_channel(ch)
     return _identity_channel(ch)
 

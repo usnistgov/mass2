@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import importlib.resources as pkg_resources
 
+from .mass2main import has_arrow_data
+
 TEMPLATE_NAME = "notebook_starter_template.py"
 
 
@@ -19,6 +21,8 @@ def create_notebook(data_dir: str | Path, notebook_name: str) -> None:
     with open(template_path, "r", encoding="utf-8") as fp:
         template_text = fp.read()
         output_text = template_text.replace("TEMPLATE_DIRECTORY", f"'{data_dir}'")
+        if has_arrow_data(data_dir):
+            output_text = output_text.replace("from_ljh_folder", "from_arrow_folder")
     with open(notebook_name, "w", encoding="utf-8") as fp:
         fp.write(output_text)
 
@@ -26,9 +30,11 @@ def create_notebook(data_dir: str | Path, notebook_name: str) -> None:
 def main() -> None:
     """Parse command-line arguments and create a Marimo notebook."""
     parser = argparse.ArgumentParser(
-        description="Start a mass2 notebook session by loading a set of LJH files",
+        description="Start a mass2 notebook session by loading a set of Arrow or LJH files",
     )
-    parser.add_argument("data_dir", type=str, nargs="?", default=".", help="directory to find LJH files (default: current directory)")
+    parser.add_argument(
+        "data_dir", type=str, nargs="?", default=".", help="directory to find pulse data files (default: current directory)"
+    )
     parser.add_argument("notebook_name", type=str, help="path to the marimo notebook that will be created")
     args = parser.parse_args()
     data_dir = Path(args.data_dir).absolute()
