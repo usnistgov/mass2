@@ -8,7 +8,8 @@ nav:
   - Optimal filtering and related topics:
     - Optimal filtering: filtering.md
     - Noise modeling: noise_modeling.md
-  - Fluorescence lines:
+  - Emission lines and calibration:
+    - Energy calibration: energy_calibration.md
     - Atomic fluorescence: fluorescence.md
     - Line fitting: line_fitting.md
     - Highly-charged ion lines: hci_lines_from_asd.md

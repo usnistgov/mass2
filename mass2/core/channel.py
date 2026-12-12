@@ -26,6 +26,7 @@ from typing import Any, TypeAlias
 import tzlocal
 
 import mass2
+from mass2.calibration.energy_calibration import EnergyCalibration
 from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
 from . import misc
@@ -876,6 +877,30 @@ class Channel:
             This channel, with the calibration step included
         """
         step = mass2.core.StepwiseCalStep.learn(self, plan, uncalibrated_col, calibrated_col, fwhm_pulse_height_units, use_expr)
+        return self.with_step(step)
+
+    def with_user_calibration(self, cal: EnergyCalibration, uncal: str, output: str = "energy") -> Channel:
+        """Add a pre-determined user calibration as a recipe step
+
+        Parameters
+        ----------
+        cal : EnergyCalibration
+            The energy calibration object found by the user
+        uncal : str
+            The column name of the uncalibrated pulse heights in the Channel's dataframe
+        output : str, optional
+            The column name to designate pulse energies in the output dataframe, by default "energy"
+
+        Returns
+        -------
+        Channel
+            A new channel, with the ``output`` column computed by ``cal`` as the energy, given ``uncal``
+            as the uncalibrated pulse height.
+        """
+        use_expr = pl.lit(True)
+        step = mass2.core.rough_cal.UserCalibrationStep(
+            inputs=[uncal], output=[output], good_expr=self.good_expr, use_expr=use_expr, calibration=cal, ph2energy=cal.ph2energy
+        )
         return self.with_step(step)
 
     def with_step(self, step: RecipeStep) -> Channel:
