@@ -6,8 +6,9 @@
 * Change static type checker from `mypy` to `ty` (issue 210).
 * Make `Channels.map` able to run in parallel by channel (issue 216).
 * Add several small changes made during the July-Dec prototyping on Apache file formats.
-* Add Arrow file readers (issues 164, 219).
 * Change dataframe-backed `ChannelHeader` to a simpler `ChannelMetadata` object.
+* Add Arrow file readers (issues 164, 219). This change and the previous produces lots of changes
+  to the user API. Same as Channels owning a NoiseModel--this will change user scipts.
 
 **2.1.5** December 7, 2026
 * Connect a `mass2.Channel` with a `NoiseModel`, not a `NoiseChannel`. The latter can yield
