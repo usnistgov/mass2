@@ -445,6 +445,17 @@ plt.xlabel("Pulse energy (eV)")
 plt.xlim(0, 1000)
 ```
 
+### Further analysis
+See also:
+
+* [Optimal filtering](filtering.md)
+* [Noise modeling](noise_modeling.md)
+* [Multiprocessing in Mass2](multiprocessing_guide.md)
+* [Energy calibration](energy_calibration.md)
+* [Fluorescence line models](fluorescence.md)
+* [Fitting lines](line_fitting.md)
+
+
 ## Saving results and the `Recipe` system
 
 Mass2 is designed to make storing results easy, both the the quantities produced in analysis _and_ the steps taken to compute them. This section explains how and explores the saving of steps and of numerical results.

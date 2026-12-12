@@ -2,6 +2,8 @@
 Tools for rough calibration of pulse heights to energies
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 from numpy.typing import NDArray, ArrayLike
@@ -785,7 +787,7 @@ class RoughCalibrationStep(RecipeStep):
         df2 = pl.DataFrame({self.output[0]: out}).with_columns(df)
         return df2
 
-    def drop_debug(self) -> "RoughCalibrationStep":
+    def drop_debug(self) -> RoughCalibrationStep:
         """Return a copy of this step with debug information removed."""
         return dataclasses.replace(self, pfresult=None)
 
@@ -828,7 +830,7 @@ class RoughCalibrationStep(RecipeStep):
         ph_smoothing_fwhm: float,
         n_extra: int,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "RoughCalibrationStep":
+    ) -> RoughCalibrationStep:
         """Train a rough calibration step by finding peaks in a smoothed histogram of pulse heights,
         and assigning them to known energies in a way that minimizes the RMS error in a local linearity test."""
         (names, ee) = line_names_and_energies(line_names)
@@ -868,7 +870,7 @@ class RoughCalibrationStep(RecipeStep):
         ph_smoothing_fwhm: float,
         n_extra: int,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "RoughCalibrationStep":
+    ) -> RoughCalibrationStep:
         """Train a rough calibration step by finding peaks in a smoothed histogram of pulse heights,
         and assigning them to known energies in a way that minimizes the RMS error in a local linearity test,
         while respecting constraints on which pulse heights can be assigned to which energies."""
@@ -910,7 +912,7 @@ class RoughCalibrationStep(RecipeStep):
         fwhm_pulse_height_units: float = 75,
         n_extra_peaks: int = 10,
         acceptable_rms_residual_e: float = 10,
-    ) -> "RoughCalibrationStep":
+    ) -> RoughCalibrationStep:
         """Train a rough calibration step by finding peaks in a smoothed histogram of pulse heights,
         and assigning 3 of them to known energies in a way that minimizes the RMS error in a local linearity test,
         and then evaluating that assignment by fitting a 2nd degree polynomial gain curve to all possible pulse heights
@@ -980,6 +982,10 @@ class RoughCalibrationStep(RecipeStep):
 
 @dataclass(frozen=True)
 class StepwiseCalStep(RecipeStep):
+    """A step to perform a conversion of pulse heights to energies, where
+    the calibration is learned by finding peaks one after another, according to
+    the user's requirements."""
+
     plan: Sequence[tuple[AnchorLine, float | None, float | None]]
     fwhm_pulse_height_units: float
     calibration: mass2.calibration.EnergyCalibration
@@ -987,7 +993,7 @@ class StepwiseCalStep(RecipeStep):
     success: bool
 
     def calc_from_df(self, df: pl.DataFrame, pulseframer: PulseDataFramer | None = None) -> pl.DataFrame:
-        """Apply the stepwise rough calibration to a dataframe."""
+        """Apply the stepwise energy calibration to a dataframe."""
         inputs_np = [df[input].to_numpy() for input in self.inputs]
         out = self.ph2energy(inputs_np[0])
         df2 = pl.DataFrame({self.output[0]: out}).with_columns(df)
@@ -1006,7 +1012,7 @@ class StepwiseCalStep(RecipeStep):
         calibrated_col: str | None = None,
         fwhm_pulse_height_units: float = 75,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "StepwiseCalStep":
+    ) -> StepwiseCalStep:
         """Learn a calibration from a stepwise heuristic.
         A sequence of (sets of) lines are named, and identified with the N most intense lines in a given energy range.
         At each step, "energy range" is based on a calibration that comes from lines found in all previous steps.
@@ -1095,3 +1101,30 @@ def learn_stepwise_cal(
         dedp = float(cal.ph2dedph(med_uncal)[0])
         fwhm_energy_units = dedp * fwhm_pulse_height_units
     return cal
+
+
+@dataclass(frozen=True)
+class UserCalibrationStep(RecipeStep):
+    """A step to perform a conversion of pulse heights to energies, where
+    the user has computed the Calibration separately."""
+
+    calibration: EnergyCalibration
+    ph2energy: Callable
+
+    def calc_from_df(self, df: pl.DataFrame, pulseframer: PulseDataFramer | None = None) -> pl.DataFrame:
+        """Apply the rough calibration to a dataframe."""
+        inputs_np = [df[input].to_numpy() for input in self.inputs]
+        out = self.ph2energy(inputs_np[0])
+        df2 = pl.DataFrame({self.output[0]: out}).with_columns(df)
+        return df2
+
+    def dbg_plot(self, df_after: pl.DataFrame, **kwargs: Any) -> plt.Axes:
+        """Create diagnostic plots of the rough calibration step."""
+        _, axs = plt.subplots(2, 1, figsize=(11, 6))
+        if self.calibration is not None:
+            self.calibration.plotgain(axis=axs[0])
+        return axs
+
+    def energy2ph(self, energy: ArrayLike) -> NDArray | float:
+        """Inverse calibration: convert energy to pulse height using the fitted gain curve."""
+        return self.calibration.energy2ph(energy)

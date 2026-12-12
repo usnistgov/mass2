@@ -1,9 +1,11 @@
 import numpy as np
 import os
+import pylab as plt
 import pytest
 import polars as pl
 from polars.testing import assert_frame_equal
 import dataclasses
+from dataclasses import dataclass
 
 
 import mass2
@@ -744,3 +746,53 @@ def test_pretrig_mean_jump_fix_without_subframecount():
         ch = mass2.Channel(df, mass2.ChannelHeader("", None, 1, 1e-5, 100, 200, pl.DataFrame()), 20)
         out = ch.correct_pretrig_mean_jumps(period=256).df["ptm_jf"].to_numpy()
         assert np.allclose(out, np.unwrap(ptm % 256, period=256))
+
+
+@dataclass
+class _DummyEnergyCalibration:
+    """Minimal stand-in for EnergyCalibration in unit tests."""
+
+    scale: float
+    offset: float = 0.0
+
+    def ph2energy(self, ph: np.ndarray) -> np.ndarray:
+        return np.asarray(ph, dtype=float) * self.scale + self.offset
+
+    def energy2ph(self, energy: np.ndarray) -> np.ndarray:
+        return (np.asarray(energy, dtype=float) - self.offset) / self.scale
+
+    def plotgain(self, axis: plt.Axes | None = None) -> plt.Axes:  # ruff: ignore[no-self-use]
+        if axis is None:
+            _, axis = plt.subplots()
+        return axis
+
+
+def test_with_user_calibration_default_and_custom_output() -> None:
+    """Verify with_user_calibration adds a UserCalibrationStep, computes output, and preserves good_expr."""
+    cal = _DummyEnergyCalibration(scale=2.5, offset=10.0)
+    ch = dummy_channel(npulses=8).with_columns(ph=np.arange(8, dtype=float) * 100.0)
+    ch = ch.with_good_expr(pl.col("ph") >= 200.0)
+
+    ch_default = ch.with_user_calibration(cal=cal, uncal="ph")  # type: ignore[arg-type]
+    assert "energy" in ch_default.df.columns
+    assert np.allclose(ch_default.df["energy"].to_numpy(), np.arange(8) * 250.0 + 10.0)
+    assert len(ch_default.steps) == 1
+    assert isinstance(ch_default.steps[-1], mass2.core.rough_cal.UserCalibrationStep)
+    assert ch_default.steps[-1].inputs == ["ph"]
+    assert ch_default.steps[-1].output == ["energy"]
+    assert len(ch_default.good_df(["energy"])) == 6
+
+    ch_custom = ch_default.with_user_calibration(cal=cal, uncal="ph", output="energy_keV")  # type: ignore[arg-type]
+    assert "energy_keV" in ch_custom.df.columns
+    assert np.allclose(ch_custom.df["energy_keV"].to_numpy(), np.arange(8) * 250.0 + 10.0)
+    assert len(ch_custom.steps) == 2
+    assert ch_custom.steps[-1].output == ["energy_keV"]
+
+
+def test_with_user_calibration_duplicate_output_raises() -> None:
+    """Verify applying with_user_calibration when the output column already exists raises ValueError."""
+    cal = _DummyEnergyCalibration(scale=1.5)
+    ch = dummy_channel(npulses=5).with_columns(ph=np.arange(5, dtype=float), energy=np.zeros(5))
+
+    with pytest.raises(ValueError, match="already exist"):
+        ch.with_user_calibration(cal=cal, uncal="ph")  # type: ignore[arg-type]

@@ -13,10 +13,11 @@ With raw pulse records and Mass, you can:
 
 * Analyze data from one or multiple detectors at one time.
 * Analyze data from one or more raw pulse data files per detector.
-* Analyze a fixed dataset taken in the past, or perform "online" analysis of a dataset still being acquired.
+* Analyze a fixed dataset taken in the past, or perform "online" analysis of a dataset still being acquired (online analysis is still under active development).
 * Analyze data from time-division multiplexed (TDM) and microwave-multiplexed (µMUX) systems.
 * Easily run heavy single-channel analysis tasks in parallel on multiple CPUs.
 * Compute and apply "optimal filters" of various types.
+* Determine and apply energy calibration curves.
 
 With or without raw pulse records, further analysis tasks that Mass helps with include:
 
