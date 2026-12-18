@@ -736,7 +736,7 @@ class Channels:
         model_type: str = "ar",
         max_order: int = 256,
         noise_raw_prefix: str = "",
-        noise_raw_suffix: str = "ljh",
+        noise_raw_suffix: str | None = None,
     ) -> Channels:
         """Return a copy of `self` with a `NoiseModel` attached to each channel.
 
@@ -762,6 +762,12 @@ class Channels:
             What model type to use. Can be {"ar", "toeplitz"}, by default "ar"
         max_order : int, optional
             Maximum Burg AR model order when fitting uncached channels, by default 256
+        noise_raw_prefix: str, optional
+            Prefix to seach for noise files (only necessary if seeking less than all files in
+            a folder)
+        noise_raw_suffix: str, | None
+            File suffix to search for, typically "ljh" or "arrow", sometimes "noi" for older data.
+            If None, assume the same as that of a representative pulse file.
 
         Returns
         -------
@@ -770,6 +776,9 @@ class Channels:
         """
         if pulse_length is None:
             pulse_length = self.ch0.n_samples
+        if noise_raw_suffix is None:
+            assert self.ch0.meta.data_source is not None
+            noise_raw_suffix = Path(self.ch0.meta.data_source).suffix
         resolved_cache = (
             Path(cache_path)
             if cache_path is not None
