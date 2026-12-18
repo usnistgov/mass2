@@ -139,23 +139,21 @@ def dummy_channel(npulses=100, seed=4, signal=np.zeros(50, dtype=np.int16), ch_n
     n = len(signal)
     noise_traces = np.asarray(rng.standard_normal((npulses, n)) * 20 + 5000, dtype=np.int16)
     pulse_traces = np.outer(rng.uniform(0.8, 1.2, size=npulses), signal).astype(np.int16)
-    header_df = pl.DataFrame()
     frametime_s = 1e-5
     df_noise = pl.DataFrame({"pulse": noise_traces})
-    noise_ch = mass2.NoiseChannel(df_noise, header_df, frametime_s, PulseDataFromNumpy(noise_traces))
-    header = mass2.ChannelHeader(
+    meta = mass2.ChannelMetadata(
         "dummy for test",
         data_source=None,
         ch_num=ch_num,
         frametime_s=frametime_s,
         n_presamples=n // 2,
         n_samples=n,
-        df=header_df,
     )
+    noise_ch = mass2.NoiseChannel(df_noise, meta, PulseDataFromNumpy(noise_traces))
     df = pl.DataFrame({"pulse": pulse_traces + noise_traces})
     framer = PulseDataFromNumpy(pulse_traces + noise_traces)
     noise_model = noise_ch.model_noise(n)
-    ch = mass2.Channel(df, header, npulses=npulses, noise=noise_model, pulseframer=framer)
+    ch = mass2.Channel(df, meta, npulses=npulses, noise=noise_model, pulseframer=framer)
     return ch
 
 
@@ -183,7 +181,7 @@ def test_two_peak_rough_cal_combinatoric() -> None:
     chB = dummy_channel(signal=signal * 2).summarize_pulses()
     df = pl.concat([chA.df, chB.df])
 
-    ch = mass2.Channel(df, chA.header, npulses=len(df), noise=chA.noise)
+    ch = mass2.Channel(df, chA.meta, npulses=len(df), noise=chA.noise)
     # Try to calibrate with 2 peaks, like with ^153Gd data
     ch = ch.rough_cal_combinatoric([100, 180], "pulse_average", calibrated_col="energy_pulse_average", ph_smoothing_fwhm=5)  # ty: ignore[invalid-argument-type]
     step = ch.steps[-1]
@@ -208,7 +206,7 @@ def test_rough_cal_drop_debug_keeps_energy2ph() -> None:
     chA = dummy_channel(signal=signal).summarize_pulses()
     chB = dummy_channel(signal=signal * 2).summarize_pulses()
     df = pl.concat([chA.df, chB.df])
-    ch = mass2.Channel(df, chA.header, npulses=len(df), noise=chA.noise)
+    ch = mass2.Channel(df, chA.meta, npulses=len(df), noise=chA.noise)
     ch = ch.rough_cal_combinatoric([100, 180], "pulse_average", calibrated_col="energy_pulse_average", ph_smoothing_fwhm=5)  # ty: ignore[invalid-argument-type]
     step = ch.steps[-1]
     assert isinstance(step, mass2.core.rough_cal.RoughCalibrationStep)

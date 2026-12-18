@@ -31,15 +31,17 @@ from ..calibration.fluorescence_lines import SpectralLine
 from ..calibration.line_models import GenericLineModel, LineModelResult
 from . import misc
 from . import safe_dill
-from .offfiles import OffFile
+from .apache_files import ArrowFile, load_channel_metadata_from_toml
+from .channel_metadata import ChannelMetadata
+from .drift_correction import DriftCorrectStep, TimeDriftCorrectStep
+from .filter_steps import OptimalFilterStep
 from .misc import alwaysTrue, plot_zoomable, PulseDataFramer, PulseDataFromNumpy
 from .multifit import MultiFit, MultiFitQuadraticGainStep, MultiFitMassCalibrationStep
-from .filter_steps import OptimalFilterStep
-from .optimal_filtering import FilterMaker
-from .drift_correction import DriftCorrectStep, TimeDriftCorrectStep
-from .recipe import Recipe, RecipeStep, SummarizeStep, ChangeTimeZoneStep
 from .noise_algorithms import NoiseModel
 from .noise_channel import NoiseChannel
+from .offfiles import OffFile
+from .optimal_filtering import FilterMaker
+from .recipe import Recipe, RecipeStep, SummarizeStep, ChangeTimeZoneStep
 
 _local_timezone_name = tzlocal.get_localzone_name()
 
@@ -67,49 +69,13 @@ class ExtTriggerControl:
         return self.ms_next_trig or self.sf_next_trig or self.ms_nearest_trig or self.absolute_sfs
 
 
-@dataclass(frozen=True)
-class ChannelHeader:
-    """Metadata about a Channel, of the sort read from file header."""
-
-    description: str  # filename or date/run number, etc
-    data_source: str | None  # complete file path, if read from a file
-    ch_num: int
-    frametime_s: float
-    n_presamples: int
-    n_samples: int
-    df: pl.DataFrame = field(repr=False)
-    pulse_data_sources: tuple[str | None, ...] | None = field(default=None, repr=False)
-    noise_data_source: str | None = field(default=None, repr=False)
-
-    def leaf_data_sources(self) -> tuple[str | None, ...]:
-        """Leaf file paths behind this header's raw data, or `(data_source,)` if not itself a concatenation."""
-        if self.pulse_data_sources is not None:
-            return self.pulse_data_sources
-        return (self.data_source,)
-
-    @classmethod
-    def from_ljh_header_df(cls, df: pl.DataFrame) -> ChannelHeader:
-        """Construct from the LJH header dataframe as returned by LJHFile.to_polars()"""
-        filepath = df["Filename"][0]
-        return cls(
-            description=os.path.split(filepath)[-1],
-            data_source=filepath,
-            ch_num=df["Channel"][0],
-            frametime_s=df["Timebase"][0],
-            n_presamples=df["Presamples"][0],
-            n_samples=df["Total Samples"][0],
-            df=df,
-        )
-
-
 @dataclass(frozen=True)  # noqa: PLR0904
 class Channel:
     """A single microcalorimeter channel's pulse data and associated metadata."""
 
     df: pl.DataFrame = field(repr=False)
-    header: ChannelHeader = field(repr=True)
+    meta: ChannelMetadata = field(repr=True)
     npulses: int
-    subframediv: int | None = None
     noise: NoiseModel | None = field(default=None, repr=False)
     good_expr: pl.Expr = field(default_factory=alwaysTrue)
     df_history: list[pl.DataFrame] = field(default_factory=list, repr=False)
@@ -123,45 +89,50 @@ class Channel:
         pulse_col = "pulse"
         if pulse_col in self.df.columns:
             dtype = self.df[pulse_col].dtype
-            if isinstance(dtype, pl.Array) and dtype.size != self.header.n_samples:
-                raise ValueError(f"Column '{pulse_col}' has array width {dtype.size} but header.n_samples={self.header.n_samples}")
+            if isinstance(dtype, pl.Array) and dtype.size != self.meta.n_samples:
+                raise ValueError(f"Column '{pulse_col}' has array width {dtype.size} but header.n_samples={self.meta.n_samples}")
 
     def to_noisechannel(self) -> NoiseChannel:
         """Convert a normal Channel to a NoiseChannel"""
-        return NoiseChannel(df=self.df, header_df=self.header.df, frametime_s=self.header.frametime_s, pulseframer=self.pulseframer)
+        return NoiseChannel(df=self.df, meta=self.meta, pulseframer=self.pulseframer)
 
     @property
     def shortname(self) -> str:
         """A short name for this channel, suitable for plot titles."""
-        return self.header.description
+        return self.meta.description
+
+    @property
+    def subframediv(self) -> int | None:
+        """How many subframe divisions are used in the raw indexing field."""
+        return self.meta.subframediv
 
     @property
     def file_prefix(self) -> str:
         """The data source's file prefix, everything before the _chanXYZ.suffix"""
-        if not self.header.data_source:
+        if not self.meta.data_source:
             return ""
-        fname = Path(self.header.data_source).name
+        fname = Path(self.meta.data_source).name
         return "".join(fname.split("_chan")[:-1])
 
     @property
     def ch_num(self) -> int:
         "Channel number, from the filename"
-        return self.header.ch_num
+        return self.meta.ch_num
 
     @property
     def frametime_s(self) -> float:
         "Sample (or frame) period in seconds, from the file header"
-        return self.header.frametime_s
+        return self.meta.frametime_s
 
     @property
     def n_presamples(self) -> int:
         "Pretrigger samples in each pulse record, from the file header"
-        return self.header.n_presamples
+        return self.meta.n_presamples
 
     @property
     def n_samples(self) -> int:
         "Samples per pulse, from the file header"
-        return self.header.n_samples
+        return self.meta.n_samples
 
     def head(self, n: int) -> Channel:
         "Return a new Channel, using only the first `n` pulse records (or if n<0, then all but the last abs(n))."
@@ -554,7 +525,7 @@ class Channel:
         plt.ylabel(str(y_col))
 
         if extended_title:
-            title_parts = [self.header.description]
+            title_parts = [self.meta.description]
 
             def truncated_str(s: str, max: int = 50) -> str:
                 if len(s) <= 50:
@@ -567,7 +538,7 @@ class Channel:
             title_parts.append("Good: " + truncated_str(str(self.good_expr)))
             title_str = "\n".join(title_parts)
         else:
-            title_str = self.header.description
+            title_str = self.meta.description
         plt.title(title_str)
         if color_col is not None:
             plt.legend(title=color_col)
@@ -679,7 +650,7 @@ class Channel:
             summary_df.show(limit=None)
 
         frametime_ms = self.frametime_s * 1e3
-        sample_x = np.arange(self.header.n_samples) - self.header.n_presamples
+        sample_x = np.arange(self.meta.n_samples) - self.meta.n_presamples
 
         def samples2ms(s: ArrayLike) -> ArrayLike:
             return np.asarray(s) * frametime_ms
@@ -1037,7 +1008,13 @@ class Channel:
             raw = self.transform_raw(raw)
         return int(np.median(raw.argmax(axis=1)))
 
-    def summarize_pulses(self, col: str = "pulse", pretrigger_ignore_samples: int = 0, peak_index: int | None = None) -> Channel:
+    def summarize_pulses(
+        self,
+        col: str = "pulse",
+        pretrigger_ignore_samples: int = 0,
+        peak_index: int | None = None,
+        preserve_dastard_summaries: bool = True,
+    ) -> Channel:
         """Summarize the pulses, adding columns for pulse height, pretrigger mean, etc."""
         if peak_index is None:
             peak_index = self.typical_peak_ind(col)
@@ -1046,6 +1023,14 @@ class Channel:
         assert out_names is not None
         assert self.pulseframer is not None
         outputs = list(out_names)
+        if preserve_dastard_summaries:
+            dastard_names = {
+                "pretrig_mean",
+                "peak_value",
+                "pulse_average",
+                "pulse_rms",
+            }
+            outputs = [x for x in outputs if x not in dastard_names]
         step = SummarizeStep(
             inputs=[col],
             output=outputs,
@@ -1056,6 +1041,7 @@ class Channel:
             pretrigger_ignore_samples=pretrigger_ignore_samples,
             n_presamples=self.n_presamples,
             transform_raw=self.transform_raw,
+            preserve_dastard_summaries=preserve_dastard_summaries,
         )
         return self.with_step(step)
 
@@ -1475,7 +1461,7 @@ class Channel:
         result = model.fit(counts, params, bin_centers=bin_centers, minimum_bins_per_fwhm=3)
         result.set_label_hints(
             binsize=bin_centers[1] - bin_centers[0],
-            ds_shortname=self.header.description,
+            ds_shortname=self.meta.description,
             unit_str="eV",
             attr_str=col,
             states_hint=f"{use_expr=}",
@@ -1505,13 +1491,11 @@ class Channel:
     ) -> Channel:
         """Load a Channel from an LJH file."""
         ljh = mass2.LJHFile.open(path, max_pulses=max_pulses)
-        df, header_df = ljh.to_polars(keep_posix_usec=keep_posix_usec)
-        header = dataclasses.replace(ChannelHeader.from_ljh_header_df(header_df), n_presamples=ljh.npresamples)
+        df, meta = ljh.to_polars(keep_posix_usec=keep_posix_usec)
         channel = cls(
             df,
-            header=header,
+            meta=meta,
             npulses=ljh.npulses,
-            subframediv=ljh.subframediv,
             transform_raw=transform_raw,
             pulseframer=ljh,
         )
@@ -1534,18 +1518,16 @@ class Channel:
             .with_columns(df)
             .select(pl.exclude("unixnano"))
         )
-        df_header = pl.DataFrame(off.header)
-        df_header = df_header.with_columns(pl.Series("Filename", [off.filename]))
-        header = ChannelHeader(
+        meta = ChannelMetadata(
             f"{os.path.split(off.filename)[1]}",
             off.filename,
             off.header["ChannelNumberMatchingName"],
             off.framePeriodSeconds,
             off._mmap["recordPreSamples"][0],
             off._mmap["recordSamples"][0],
-            df_header,
+            off.subframediv,
         )
-        channel = cls(df, header, off.nRecords, subframediv=off.subframediv)
+        channel = cls(df, meta, off.nRecords)
         return channel
 
     @classmethod
@@ -1624,27 +1606,96 @@ class Channel:
                 timestamp=pl.from_epoch("timestamp", "us").dt.convert_time_zone(_local_timezone_name)
             )
 
+        meta = ChannelMetadata(
+            description="numpy pulse data",
+            data_source=os.path.basename(pulse_fname),
+            ch_num=ch_num,
+            frametime_s=frametime_s,
+            n_presamples=npresamples,
+            n_samples=nsamples,
+        )
+
         if noise_fname is None:
             noise_model = None
         else:
             ndata = load(noise_fname)
             _, nnoise = ndata.shape
             noise_df = pl.DataFrame({"index": range(nnoise)})
-            noise_header = pl.DataFrame({
-                "filename": noise_fname,
-                "continuous": noise_continuous,
-                "Presamples": npresamples,
-            })
+            meta_noise = replace(
+                meta, description="numpy noise data", data_source=str(noise_fname), extra_metadata={"continuous": noise_continuous}
+            )
             framer = PulseDataFromNumpy(ndata.T)
-            nch = mass2.NoiseChannel(noise_df, noise_header, frametime_s, pulseframer=framer)
+            nch = mass2.NoiseChannel(noise_df, meta_noise, pulseframer=framer)
             noise_model = nch.model_noise(pulse_length=nsamples)
 
-        source = os.path.basename(pulse_fname)
-        header = ChannelHeader(
-            description, source, ch_num, frametime_s, n_presamples=npresamples, n_samples=nsamples, df=pl.DataFrame()
-        )
         framer = PulseDataFromNumpy(pdata.T)
-        return cls(pulse_df, header, npulses, noise=noise_model, pulseframer=framer)
+        return cls(pulse_df, meta, npulses, noise=noise_model, pulseframer=framer)
+
+    @classmethod
+    def from_arrow(  # ruff: ignore[too-many-positional-arguments]
+        cls,
+        path: str | Path,
+        ch_num: int | None = None,
+        metadata: ChannelMetadata | None = None,
+        config_path: str | Path | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+        transform_raw: Callable | None = None,
+        max_pulses: int | None = None,
+    ) -> Channel:
+        """Load a Channel from an Arrow IPC Feather or Stream file.
+
+        Reads pulse metadata into ``Channel.df`` while attaching an ``ArrowFile``
+        ``pulseframer`` to load raw waveforms on demand. Channel header parameters
+        are read from ``*_configuration.toml`` (if found or provided) and/or
+        explicit keyword arguments.
+
+        Parameters
+        ----------
+        path : str | Path
+            Path to the Arrow IPC Feather or Stream file.
+        ch_num : int | None, optional
+            Channel number to select from multi-channel files (exact integer match
+            on ``chan_col``), or ``None`` for single-channel data, by default ``None``.
+        metadata: ChannelMetadata | None, optional
+            A pre-loaded ChannelMetadata object for this channel. If None, use ``config_path`` to
+            find and load metadata. This argument is useful when Channels.from_arrow opens many files.
+        config_path : str | Path | None, optional
+            Path to ``*_configuration.toml``. If ``None``, looks for a matching
+            ``*_configuration.toml`` file in ``path.parent`` when present, by default ``None``.
+        chan_col : str, optional
+            Name of the integer channel column when ``ch_num`` is provided,
+            by default ``"channel_number"``.
+        pulse_col : str, optional
+            Name of the raw pulse waveform column in the Arrow file, by default ``"pulse"``.
+        transform_raw : Callable | None, optional
+            Optional callable applied to raw pulse arrays when loaded, by default ``None``.
+        max_pulses : int | None, optional
+            If provided, truncate the channel to at most this many initial pulses,
+            by default ``None``.
+
+        Returns
+        -------
+        Channel
+            Constructed ``Channel`` instance backed by an ``ArrowFile`` pulse framer.
+        """
+        p = Path(path)
+        meta = metadata or load_channel_metadata_from_toml(p, ch_num=ch_num, config_path=config_path)
+        framer = ArrowFile.open(p, chan_num=ch_num, chan_col=chan_col, pulse_col=pulse_col)
+
+        # Read metadata columns without materializing raw pulse waveforms.
+        df = framer.lf.drop(pulse_col, strict=False).collect()
+
+        ch = cls(
+            df=df,
+            meta=meta,
+            npulses=framer.npulses,
+            transform_raw=transform_raw,
+            pulseframer=framer,
+        )
+        if max_pulses is not None:
+            return ch.head(max_pulses)
+        return ch
 
     def with_noise(self, noise_model: NoiseModel) -> Channel:
         return replace(self, noise=noise_model)
@@ -1701,10 +1752,10 @@ class Channel:
             assert ch.n_samples == combined_chan.n_samples
             df = df.vstack(ch.df.with_columns(pl.lit(k).alias(sourcename)))
             framers.append(ch.pulseframer)
-            sources.extend(ch.header.leaf_data_sources())
+            sources.extend(ch.meta.leaf_data_sources())
         combined_pulseframer = mass2.core.misc.concat_pulseframers(framers)
-        header = replace(combined_chan.header, data_source=None, pulse_data_sources=tuple(sources))
-        return replace(combined_chan, header=header, df=df, npulses=len(df), pulseframer=combined_pulseframer)
+        meta = replace(combined_chan.meta, data_source=None, pulse_data_sources=tuple(sources))
+        return replace(combined_chan, meta=meta, df=df, npulses=len(df), pulseframer=combined_pulseframer)
 
     def with_experiment_state_df(self, df_es: pl.DataFrame, force_timestamp_monotonic: bool = False) -> Channel:
         """Add experiment states from an existing dataframe"""
@@ -1741,7 +1792,7 @@ class Channel:
         df = self.df
         _subframediv = self.subframediv
         if _subframediv is None:
-            raise ValueError(f"channel {self.header.ch_num} has unknown subframe divisions")
+            raise ValueError(f"channel {self.meta.ch_num} has unknown subframe divisions")
 
         # Expect "subframecount" will be in the dataframe for LJH 2.2 files, but have to add it for OFF files:
         if "subframecount" not in df:
@@ -1865,13 +1916,12 @@ class Channel:
         """
         combined_df = mass2.core.misc.concat_dfs_with_concat_state(self.df, df)
         combined_pulseframer = mass2.core.misc.concat_pulseframers([self.pulseframer, pulseframer])
-        sources = self.header.leaf_data_sources() + (None,)
-        header = replace(self.header, data_source=None, pulse_data_sources=sources)
+        sources = self.meta.leaf_data_sources() + (None,)
+        header = replace(self.meta, data_source=None, pulse_data_sources=sources)
         ch2 = Channel(
             combined_df,
             header,
             len(combined_df),
-            subframediv=self.subframediv,
             noise=self.noise,
             good_expr=self.good_expr,
             transform_raw=self.transform_raw,
@@ -1887,9 +1937,9 @@ class Channel:
         assert ch.n_presamples == self.n_presamples
         assert ch.n_samples == self.n_samples
         result = self.concat_df(ch.df, pulseframer=ch.pulseframer)
-        sources = self.header.leaf_data_sources() + ch.header.leaf_data_sources()
-        header = replace(result.header, data_source=None, pulse_data_sources=sources)
-        return replace(result, header=header)
+        sources = self.meta.leaf_data_sources() + ch.meta.leaf_data_sources()
+        meta = replace(result.meta, data_source=None, pulse_data_sources=sources)
+        return replace(result, meta=meta)
 
     def phase_correct_mass_specific_lines(
         self,

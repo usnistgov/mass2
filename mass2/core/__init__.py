@@ -5,6 +5,7 @@ microcalorimeter channel bookkeeping, recipes, fitting, filtering, and more."""
 
 # Don't import the _contents_ of these at the top level
 from . import analysis_algorithms
+from . import apache_files
 from . import optimal_filtering
 from . import filter_steps
 from . import pulse_model
@@ -34,7 +35,8 @@ from .multifit import (
 from .filter_steps import OptimalFilterStep
 from .optimal_filtering import FilterMaker, Filter
 from .drift_correction import drift_correct, DriftCorrectStep, TimeDriftCorrectStep
-from .channel import Channel, ChannelHeader, BadChannel, ExtTriggerControl
+from .channel import Channel, BadChannel, ExtTriggerControl
+from .channel_metadata import ChannelMetadata
 from .truebq_bin import TrueBqBin
 from .channels import Channels
 from .rough_cal import RoughCalibrationStep, StepwiseCalStep

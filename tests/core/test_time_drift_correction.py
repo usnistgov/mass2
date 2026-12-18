@@ -67,8 +67,8 @@ class TestTimeDriftCorrection:
         """Simulate MnKAlpha data with a sinusoidal gain drift and check that time_drift_correct removes most of it."""
         t, energy = make_drifting_data(MnKAlpha, 3.0, 1, 10000, self.gain_of_t)
         df = pl.DataFrame({"timestamp": pl.from_epoch(pl.Series(t * 1e6).cast(pl.Int64), "us"), "energy": energy})
-        header = mass2.ChannelHeader("drifting", None, 1, 1e-5, 10, 100, pl.DataFrame())
-        ch = mass2.Channel(df, header, len(df)).time_drift_correct("timestamp", "energy", "energy_tdc")
+        meta = mass2.ChannelMetadata("drifting", None, 1, 1e-5, 10, 100)
+        ch = mass2.Channel(df, meta, len(df)).time_drift_correct("timestamp", "energy", "energy_tdc")
         raw = ch.linefit("MnKAlpha", "energy", dlo=100, dhi=100)
         corrected = ch.linefit("MnKAlpha", "energy_tdc", dlo=100, dhi=100)
         assert corrected.params["fwhm"].value < 0.15 * raw.params["fwhm"].value

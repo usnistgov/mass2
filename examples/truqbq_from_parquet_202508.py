@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.15.0"
+__generated_with = "0.26.1"
 app = marimo.App(width="medium")
 
 
@@ -16,6 +16,7 @@ def _():
     import os
     import mass2.core.mass_add_lines_truebq
     import pulsedata
+
     return mass2, np, os, pl, plt, pulsedata, tempfile
 
 
@@ -26,12 +27,16 @@ def _(mass2, pl, pulsedata):
         # with just the parquet, we don't know all this other info
         # lets just fill it in with None where we can
         # and see what we can do
+        meta = mass2.ChannelMetadata(
+            description=filename,
+            data_source=filename,
+            ch_num=1,
+            frametime_s=1e-5,
+            n_presamples=None,
+            n_samples=None
+        )
         ch = mass2.Channel(df,
-                           header=mass2.ChannelHeader(
-                               description=filename,
-                               data_source=filename,
-                               ch_num=1,
-                               frametime_s=1e-5, df=None, n_presamples=None, n_samples=None),
+                           meta=meta,
                            npulses=len(df),
                            good_expr=pl.col("category") == "clean")
         return ch
@@ -45,8 +50,6 @@ def _(mass2, pl, pulsedata):
 def _(ch5um):
     ch = ch5um
     ch.good_df()
-
-    return
 
 
 @app.cell
@@ -65,7 +68,6 @@ def _(bin_edges, ch20um, mass2, plt):
     plt.yscale("log")
     plt.title("20um foil, few alpha escape, clean Pu239 line")
     mass2.show()
-
     return (counts20um,)
 
 
@@ -107,7 +109,6 @@ def _(ch20um, mass2, model, np, params):
     result = model.fit(counts_noco, params, bin_centers=bin_centers_fit)
     result.plotm()
     mass2.show()
-    return
 
 
 @app.cell
@@ -158,7 +159,6 @@ def _(
         # Save to CSV
         csv_path = os.path.join(output_dir, '202508truebq_Pu239_5um_20um_20umblank_all_data.csv')
         df.write_csv(csv_path)
-    return
 
 
 if __name__ == "__main__":

@@ -78,9 +78,9 @@ def _(mo):
 def _(data2, mass2, truth_dfg):
     data_from_truth_dfg = mass2.Channels.from_df(
         truth_dfg,
-        frametime_s=data2.channels[4102].header.frametime_s,
-        n_presamples=data2.channels[4102].header.n_presamples,
-        n_samples=data2.channels[4102].header.n_samples,
+        frametime_s=data2.channels[4102].frametime_s,
+        n_presamples=data2.channels[4102].n_presamples,
+        n_samples=data2.channels[4102].n_samples,
         description="from Channels.channels_from_df with truth_dfg",
     )
     return (data_from_truth_dfg,)

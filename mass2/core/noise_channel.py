@@ -2,6 +2,7 @@
 Hold a class to represent a channel with noise data only, and to analyze its noise characteristics.
 """
 
+from __future__ import annotations
 import multiprocessing as mp
 import numpy as np
 import os
@@ -23,6 +24,8 @@ from rich.progress import (
 )
 
 import mass2
+from .apache_files import ArrowFile, load_channel_metadata_from_toml
+from .channel_metadata import ChannelMetadata
 from .misc import PulseDataFramer
 from .noise_algorithms import ARNoiseWhitener, EmpiricalToeplitzNoiseModel, NoiseModel
 
@@ -32,8 +35,7 @@ class NoiseChannel:
     """A class to represent a channel with noise data only, and to analyze its noise characteristics."""
 
     df: pl.DataFrame  # DO NOT MUTATE THIS!!!
-    header_df: pl.DataFrame  # DO NOT MUTATE THIS!!
-    frametime_s: float
+    meta: ChannelMetadata
     pulseframer: PulseDataFramer | None = None
     path: str | None = None
     channum: int = -1
@@ -219,19 +221,81 @@ class NoiseChannel:
     @property
     def is_continuous(self) -> bool:
         "Whether this channel is continuous data (True) or triggered records with arbitrary gaps (False)."
-        if "continuous" in self.header_df:
-            return self.header_df["continuous"][0]
+        if "continuous" in self.meta.extra_metadata:
+            return self.meta.extra_metadata["continuous"]
         return False
 
+    @property
+    def frametime_s(self) -> float:
+        "Sample (or frame) period in seconds, from the file header"
+        return self.meta.frametime_s
+
     @classmethod
-    def from_ljh(cls, path: str | Path, transform_raw: Callable | None = None) -> "NoiseChannel":
+    def from_ljh(cls, path: str | Path, transform_raw: Callable | None = None) -> NoiseChannel:
         """Create a NoiseChannel by loading data from the given LJH file path."""
         ljh = mass2.LJHFile.open(path)
-        df, header_df = ljh.to_polars()
-        noise_channel = cls(
-            df, header_df, header_df["Timebase"][0], path=str(path), channum=ljh.channum, pulseframer=ljh, transform_raw=transform_raw
-        )
+        df, meta = ljh.to_polars()
+        noise_channel = cls(df, meta, path=str(path), channum=ljh.channum, pulseframer=ljh, transform_raw=transform_raw)
         return noise_channel
+
+    @classmethod
+    def from_arrow(  # ruff: ignore[too-many-positional-arguments]
+        cls,
+        path: str | Path,
+        ch_num: int | None = None,
+        metadata: ChannelMetadata | None = None,
+        config_path: str | Path | None = None,
+        chan_col: str = "channel_number",
+        pulse_col: str = "pulse",
+        transform_raw: Callable | None = None,
+    ) -> NoiseChannel:
+        """Load a NoiseChannel from an Arrow IPC Feather or Stream file.
+
+        Reads pulse metadata into ``NoiseChannel.df`` while attaching an ``ArrowFile``
+        ``pulseframer`` to load raw waveforms on demand. Channel header parameters
+        are read from ``*_configuration.toml`` (if found or provided) and/or
+        explicit keyword arguments.
+
+        Parameters
+        ----------
+        path : str | Path
+            Path to the Arrow IPC Feather or Stream file.
+        ch_num : int | None, optional
+            Channel number to select from multi-channel files (exact integer match
+            on ``chan_col``), or ``None`` for single-channel data, by default ``None``.
+        metadata: ChannelMetadata | None, optional
+            A pre-loaded ChannelMetadata object for this channel. If None, use ``config_path`` to
+            find and load metadata. This argument is useful when Channels.from_arrow opens many files.
+        config_path : str | Path | None, optional
+            Path to ``*_configuration.toml``. If ``None``, looks for a matching
+            ``*_configuration.toml`` file in ``path.parent`` when present, by default ``None``.
+        chan_col : str, optional
+            Name of the integer channel column when ``ch_num`` is provided,
+            by default ``"channel_number"``.
+        pulse_col : str, optional
+            Name of the raw pulse waveform column in the Arrow file, by default ``"pulse"``.
+        transform_raw : Callable | None, optional
+            Optional callable applied to raw pulse arrays when loaded, by default ``None``.
+
+        Returns
+        -------
+        Channel
+            Constructed ``Channel`` instance backed by an ``ArrowFile`` pulse framer.
+        """
+        p = Path(path)
+        meta = metadata or load_channel_metadata_from_toml(p, ch_num=ch_num, config_path=config_path)
+        framer = ArrowFile.open(p, chan_num=ch_num, chan_col=chan_col, pulse_col=pulse_col)
+
+        # Read metadata columns without materializing raw pulse waveforms.
+        df = framer.lf.drop(pulse_col, strict=False).collect()
+
+        ch = cls(
+            df=df,
+            meta=meta,
+            transform_raw=transform_raw,
+            pulseframer=framer,
+        )
+        return ch
 
     def __getstate__(self) -> dict[str, Any]:
         """Define what gets pickled (ignore the live mmap in self.pulseframer)."""
@@ -241,7 +305,13 @@ class NoiseChannel:
 
 
 def _analyze_one_channel_noise(noise_file: Path, pulse_length: int, max_order: int, model_type: str = "ar") -> NoiseModel:
-    noise_chan = NoiseChannel.from_ljh(noise_file)
+    suffix = Path(noise_file).suffix
+    if suffix in {".ljh", ".noi"}:
+        noise_chan = NoiseChannel.from_ljh(noise_file)
+    elif suffix in {".arrow", ".arrows"}:
+        noise_chan = NoiseChannel.from_arrow(noise_file)
+    else:
+        raise ValueError(f"could not determine noise file type from {suffix=}")
     return noise_chan.model_noise(pulse_length=pulse_length, max_order=max_order, model_type=model_type)
 
 
@@ -286,7 +356,7 @@ def _run_noise_pool(
         }
 
         for future in as_completed(future_to_task):
-            ch_num, noise_file, pulse_length, max_order, model_type = future_to_task[future]
+            ch_num, noise_file, _pulse_length, max_order, model_type = future_to_task[future]
             try:
                 results[ch_num] = future.result()
             except BrokenProcessPool:

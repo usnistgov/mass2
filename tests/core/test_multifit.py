@@ -42,14 +42,13 @@ def generate_and_fit_fake_data(
     df = pl.DataFrame({"energy": all_values})
     ch = mass2.Channel(
         df,
-        header=mass2.ChannelHeader(
+        meta=mass2.ChannelMetadata(
             description="Fake spectral data for testing MultiFit",
             data_source=None,
             ch_num=1,
             frametime_s=0.1,
             n_presamples=100,
             n_samples=100,
-            df=pl.DataFrame(),
         ),
         npulses=len(all_values),
     )
@@ -88,7 +87,7 @@ def test_multifit_and_saving_and_loading_steps_in_channel(monkeypatch):
         filename = os.path.join(tmpdir, "steps.pkl")  # just a string path
         ch.save_recipes(filename)
         steps_loaded = mass2.safe_dill.load_signed(filename)
-    steps_loaded[ch.header.ch_num][-1].dbg_plot(ch.df)
+    steps_loaded[ch.meta.ch_num][-1].dbg_plot(ch.df)
 
     plt.close()
     plt.close()
@@ -96,7 +95,7 @@ def test_multifit_and_saving_and_loading_steps_in_channel(monkeypatch):
 
 def test_multifit_and_saving_and_loading_steps_in_channels(monkeypatch):
     ch = generate_and_fit_fake_data(monkeypatch)
-    data = mass2.Channels({ch.header.ch_num: ch}, "for test_multifit_in_channels")
+    data = mass2.Channels({ch.meta.ch_num: ch}, "for test_multifit_in_channels")
 
     with tempfile.TemporaryDirectory() as tmpdir:  # cleaned up on exit
         filename = os.path.join(tmpdir, "steps.pkl")  # just a string path
@@ -146,11 +145,9 @@ def test_multifit_cal_applies_use_expr(monkeypatch, method):
     egrid = phgrid / gain(phgrid)
     ph = [np.interp(np.hstack([mass2.spectra[name].rvs(6000, 4, rng=rng) for name in lines]), egrid, phgrid) for _ in "AB"]  # ty: ignore[invalid-argument-type]
     ph[1] *= 1.001
-    header = mass2.ChannelHeader(
-        description="fake", data_source=None, ch_num=1, frametime_s=1e-5, n_presamples=100, n_samples=200, df=pl.DataFrame()
-    )
+    meta = mass2.ChannelMetadata(description="fake", data_source=None, ch_num=1, frametime_s=1e-5, n_presamples=100, n_samples=200)
     df = pl.DataFrame({"filtValue": np.hstack(ph), "state": ["A"] * len(ph[0]) + ["B"] * len(ph[1])})
-    ch = mass2.Channel(df, header=header, npulses=len(df))
+    ch = mass2.Channel(df, meta=meta, npulses=len(df))
     use = pl.col("state") == "A"
     multifit = mass2.MultiFit(default_fit_width=80, default_bin_size=0.5)
     for name in lines:
