@@ -27,12 +27,6 @@ result_dtype = np.dtype([
 ResultArrayType = NDArray
 
 
-# this cache code works, but it's not clear it's faster than just running the function
-# from joblib import Memory
-# cache_dir = Path.cwd()/"_summarize_data_cache"
-# memory = Memory(cache_dir, mmap_mode="r", verbose=0)
-
-
 # @memory.cache
 def summarize_data_numba(
     rawdata: NDArray,
@@ -65,6 +59,10 @@ def _summarize_data(  # noqa: PLR0914
 
     # Create the structured array for results
     results = np.zeros(nPulses, dtype=result_dtype)
+
+    # TODO: this currently computes pretrigger mean, pulse average, pulse rms, and peak value, which
+    # DASTARD also computes. Re-computing is generally a waste of effort. If it becomes worth
+    # removing the redundnacy, you probably want a version of this that skips those (and passes ptm in)
 
     for j in range(nPulses):
         pulse = rawdata[j, :]

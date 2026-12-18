@@ -1008,7 +1008,13 @@ class Channel:
             raw = self.transform_raw(raw)
         return int(np.median(raw.argmax(axis=1)))
 
-    def summarize_pulses(self, col: str = "pulse", pretrigger_ignore_samples: int = 0, peak_index: int | None = None) -> Channel:
+    def summarize_pulses(
+        self,
+        col: str = "pulse",
+        pretrigger_ignore_samples: int = 0,
+        peak_index: int | None = None,
+        preserve_dastard_summaries: bool = True,
+    ) -> Channel:
         """Summarize the pulses, adding columns for pulse height, pretrigger mean, etc."""
         if peak_index is None:
             peak_index = self.typical_peak_ind(col)
@@ -1017,6 +1023,14 @@ class Channel:
         assert out_names is not None
         assert self.pulseframer is not None
         outputs = list(out_names)
+        if preserve_dastard_summaries:
+            dastard_names = {
+                "pretrig_mean",
+                "peak_value",
+                "pulse_average",
+                "pulse_rms",
+            }
+            outputs = [x for x in outputs if x not in dastard_names]
         step = SummarizeStep(
             inputs=[col],
             output=outputs,
@@ -1027,6 +1041,7 @@ class Channel:
             pretrigger_ignore_samples=pretrigger_ignore_samples,
             n_presamples=self.n_presamples,
             transform_raw=self.transform_raw,
+            preserve_dastard_summaries=preserve_dastard_summaries,
         )
         return self.with_step(step)
 
