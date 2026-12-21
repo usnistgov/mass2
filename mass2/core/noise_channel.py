@@ -453,7 +453,7 @@ def compute_and_cache_noise_analysis(
     tasks: list[tuple[int, Path, int, int, str]] = []
     failed_ch_nums: list[int] = []
     for ch_num in missing_ch_nums:
-        filename = f"{noise_raw_prefix}*_chan{ch_num}.{noise_raw_suffix}"
+        filename = f"{noise_raw_prefix}*_chan{ch_num}.{noise_raw_suffix.lstrip('.')}"
         globpath = list(noise_folder.glob(filename))
         if len(globpath) == 0:
             print(f"Cannot analyze chan {ch_num:4d}. No file found as {noise_folder}/{filename}")

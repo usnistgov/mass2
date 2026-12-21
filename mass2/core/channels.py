@@ -778,7 +778,7 @@ class Channels:
             pulse_length = self.ch0.n_samples
         if noise_raw_suffix is None:
             assert self.ch0.meta.data_source is not None
-            noise_raw_suffix = Path(self.ch0.meta.data_source).suffix
+            noise_raw_suffix = Path(self.ch0.meta.data_source).suffix.lstrip(".")
         resolved_cache = (
             Path(cache_path)
             if cache_path is not None
