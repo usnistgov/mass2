@@ -37,6 +37,8 @@ Mass2 is built around a few core technologies:
 
 A particularly important change is that Mass 2 leverages Pola.rs for data organization. Therefore, for a critical portion of the code, the larger open-source software community provides the documentation, bug fixes, and testing.
 
+For changes to the MASS2 API, see [API changes](api_changes.md)
+
 ### Regenerating documentation
 
 ```bash
