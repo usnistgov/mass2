@@ -29,12 +29,12 @@ from .core import (
     TrueBqBin,
     Channel,
     Channels,
+    ChannelMetadata,
     NoiseChannel,
     misc,
     safe_dill,
     show,
     FilterMaker,
-    ChannelHeader,
     MultiFit,
     FitSpec,
 )

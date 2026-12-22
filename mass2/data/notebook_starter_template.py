@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.14.16"
+__generated_with = "0.26.1"
 app = marimo.App(width="medium", app_title="Mass2 initial analysis")
 
 
@@ -16,6 +16,7 @@ def _():
 
 @app.cell
 def _():
+    from mass2.core.mass2main import has_arrow_data
     def load_data():
         #
         # Notebook control parameters; change these to control what's loaded:
@@ -24,7 +25,7 @@ def _():
         noise_directory = None
         max_files_limit = 2  # Set to None if you prefer no limit
         exclude_ch_nums = []
-        return mass2.core.Channels.from_ljh_folder(directory, noise_directory, limit=max_files_limit, exclude_ch_nums=exclude_ch_nums)
+        return mass2.core.Channels.from_ljh_folder(directory, limit=max_files_limit, exclude_ch_nums=exclude_ch_nums)
 
     return load_data, mass2, mo, plt
 

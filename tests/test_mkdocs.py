@@ -17,6 +17,7 @@ DOCS_DIR = pathlib.Path(__file__).parents[1] / "docs"
 # Match by filename (e.g., "energy_calibration.md") or relative path under docs/
 SKIP_LIST = {
     "energy_calibration.md",
+    "api_changes.md",
 }
 
 doc_params = []

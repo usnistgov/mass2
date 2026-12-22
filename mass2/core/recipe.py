@@ -120,6 +120,7 @@ class SummarizeStep(RecipeStep):
     pretrigger_ignore_samples: int
     n_presamples: int
     transform_raw: Callable | None = None
+    preserve_dastard_summaries: bool = True
 
     def calc_from_df(self, df: pl.DataFrame, pulseframer: PulseDataFramer | None = None) -> pl.DataFrame:
         """Calculate the summary statistics and return a new DataFrame."""
@@ -143,8 +144,14 @@ class SummarizeStep(RecipeStep):
             )
             summaries.append(s)
 
-        df2 = pl.concat(summaries).with_columns(df)
-        return df2
+        df2 = pl.concat(summaries)
+        shared_columns = set(df.columns) & set(df2.columns)
+        if len(shared_columns) > 0:
+            if self.preserve_dastard_summaries:
+                df2 = df2.drop(shared_columns)
+            else:
+                df = df.drop(shared_columns)
+        return df2.with_columns(df)
 
 
 @dataclass(frozen=True)

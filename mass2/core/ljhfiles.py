@@ -16,6 +16,8 @@ from abc import abstractmethod
 
 import tzlocal
 
+from mass2.core.channel_metadata import ChannelMetadata
+
 from .misc import PulseDataFramer
 
 _local_timezone_name = tzlocal.get_localzone_name()
@@ -313,8 +315,8 @@ class LJHFile(PulseDataFramer):
         keep_posix_usec: bool = False,
         force_continuous: bool = False,
         keep_raw_pulses: bool = False,
-    ) -> tuple[pl.DataFrame, pl.DataFrame]:
-        """Convert this LJH file to two Polars dataframes: one for the binary data, one for the header.
+    ) -> tuple[pl.DataFrame, ChannelMetadata]:
+        """Convert this LJH file to a Polars dataframes for the binary data and a ChannelMetadata
 
         Parameters
         ----------
@@ -332,10 +334,10 @@ class LJHFile(PulseDataFramer):
 
         Returns
         -------
-        tuple[pl.DataFrame, pl.DataFrame]
-            (df, header_df)
+        tuple[pl.DataFrame, ChannelMetadata]
+            (df, meta)
             df: the dataframe containing raw pulse information, one row per pulse
-            header_df: a one-row dataframe containing the information from the LJH file header
+            meta: a ChannelMetadata containing the information from the LJH file header
 
             The polars series "timestamp" will be converted to the time zone name
             returned by tzlocal.get_localzone_name()
@@ -361,8 +363,19 @@ class LJHFile(PulseDataFramer):
         if not keep_posix_usec:
             df = df.drop("posix_usec")
         continuous = self.is_continuous or force_continuous
-        header_df = pl.DataFrame(self.header).with_columns(continuous=continuous)
-        return df, header_df
+        # header_df = pl.DataFrame(self.header).with_columns(continuous=continuous)
+        descript = f"LJH file {self.header['Filename']}"
+        meta = ChannelMetadata(
+            descript,
+            self.header["Filename"],
+            self.header["Channel"],
+            self.header["Timebase"],
+            self.header["Presamples"],
+            self.header["Total Samples"],
+            self.header["Subframe divisions"],
+            extra_metadata={"continuous": continuous},
+        )
+        return df, meta
 
     def write_truncated_ljh(self, filename: str, npulses: int) -> None:
         """Write an LJH copy of this file, with a limited number of pulses.
@@ -524,12 +537,10 @@ class LJHFile_2_1(LJHFile):
         keep_posix_usec: bool = False,
         force_continuous: bool = False,
         keep_raw_pulses: bool = False,
-    ) -> tuple[pl.DataFrame, pl.DataFrame]:
+    ) -> tuple[pl.DataFrame, ChannelMetadata]:
         """Generate two Polars dataframes from this LJH file: one for the binary data, one for the header."""
-        df, df_header = super().to_polars(
-            first_pulse, keep_posix_usec, force_continuous=force_continuous, keep_raw_pulses=keep_raw_pulses
-        )
-        return df.select(pl.exclude("subframecount")), df_header
+        df, meta = super().to_polars(first_pulse, keep_posix_usec, force_continuous=force_continuous, keep_raw_pulses=keep_raw_pulses)
+        return df.select(pl.exclude("subframecount")), meta
 
 
 class LJHFile_2_0(LJHFile):
@@ -569,9 +580,7 @@ class LJHFile_2_0(LJHFile):
         keep_posix_usec: bool = False,
         force_continuous: bool = False,
         keep_raw_pulses: bool = False,
-    ) -> tuple[pl.DataFrame, pl.DataFrame]:
+    ) -> tuple[pl.DataFrame, ChannelMetadata]:
         """Generate two Polars dataframes from this LJH file: one for the binary data, one for the header."""
-        df, df_header = super().to_polars(
-            first_pulse, keep_posix_usec, force_continuous=force_continuous, keep_raw_pulses=keep_raw_pulses
-        )
-        return df.select(pl.exclude("subframecount")), df_header
+        df, meta = super().to_polars(first_pulse, keep_posix_usec, force_continuous=force_continuous, keep_raw_pulses=keep_raw_pulses)
+        return df.select(pl.exclude("subframecount")), meta
