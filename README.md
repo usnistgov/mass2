@@ -205,11 +205,11 @@ Mass installs 2 scripts (as of August 2025). These are `ljh_merge` and `ljh_trun
 
 ## Configuring iPython and Matplotlib
 
-I like to have Matplotlib start automatic in "interactive mode" and to use the Qt5 backend. Therefore I have a file `~/.matplotlib/matplotlibrc` whose contents include
+I like to have Matplotlib start automatic in "interactive mode" and to use the Qt backend. Therefore I have a file `~/.matplotlib/matplotlibrc` whose contents include
 ```yaml
 # Also see defaults, which live in a file whose partial path is
 # .../site-packages/matplotlib/mpl-data/matplotlibrc
-backend:       Qt5Agg
+backend:       QtAgg
 interactive:   True
 timezone:      US/Mountain
 ```

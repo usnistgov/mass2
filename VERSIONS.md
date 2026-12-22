@@ -3,6 +3,7 @@
 ## Mass Version 2 (2025-present)
 
 **2.1.7** December 22, 2026-
+* Require `PyQt6`, not `PyQt5`.
 * Use `from __future__ import annotations` to stop quoting forward type annotations (issue 222).
 
 **2.1.6** December 22, 2026
