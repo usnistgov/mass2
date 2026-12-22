@@ -54,6 +54,8 @@ in the callable function itself.  It is allowed to use different windows
 on different data segments, though honestly that would be really weird.
 """
 
+from __future__ import annotations
+
 from numpy.typing import ArrayLike, NDArray
 from typing import Any
 from collections.abc import Callable
@@ -84,7 +86,7 @@ class PowerSpectrum:
         else:
             self.dt = dt
 
-    def copy(self) -> "PowerSpectrum":
+    def copy(self) -> PowerSpectrum:
         """Return an independent copy of the object, of the same class."""
         return copy.deepcopy(self)
 

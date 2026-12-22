@@ -2,6 +2,8 @@
 Tools for fitting multiple spectral lines in a single pass.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 import dataclasses
 from typing import TypeVar, Protocol, Any, TYPE_CHECKING
@@ -81,7 +83,7 @@ class FitSpec:
         series = mass2.misc.good_series(df, col, good_expr, use_expr=self.use_expr)
         return self.fit_series_without_use_expr(series)
 
-    def fit_ch(self, ch: "Channel", col: str) -> LineModelResult:
+    def fit_ch(self, ch: Channel, col: str) -> LineModelResult:
         """Fit the given Channel's DataFrame column `col` after applying the Channel's good_expr and
         this FitSpec's use_expr filters."""
         return self.fit_df(ch.df, col, ch.good_expr)
@@ -107,7 +109,7 @@ class MultiFit:
         bin_size: float | None = None,
         use_expr: pl.Expr | None = None,
         params_update: lmfit.Parameters | None = None,
-    ) -> "MultiFit":
+    ) -> MultiFit:
         """Return a copy of this MultiFit with an additional FitSpec for the given line."""
         model = line if isinstance(line, GenericLineModel) else get_model(line)
         peak_energy = model.spect.peak_energy
@@ -120,13 +122,13 @@ class MultiFit:
         fitspec = FitSpec(model, bin_edges, use_expr, params_update)
         return self.with_fitspec(fitspec)
 
-    def with_fitspec(self, fitspec: FitSpec) -> "MultiFit":
+    def with_fitspec(self, fitspec: FitSpec) -> MultiFit:
         """Return a copy of this MultiFit with a new FitSpec added."""
         # make sure they're always sorted by energy
         newfitspecs = sorted(self.fitspecs + [fitspec], key=lambda x: x.model.spect.peak_energy)
         return dataclasses.replace(self, fitspecs=newfitspecs)
 
-    def with_results(self, results: list) -> "MultiFit":
+    def with_results(self, results: list) -> MultiFit:
         """Return a copy of this MultiFit with the given results added."""
         return dataclasses.replace(self, results=results)
 
@@ -152,12 +154,12 @@ class MultiFit:
             d[param_name + "_stderr"] = [None if p is None or p.stderr is None else float(p.stderr) for p in params]
         return pl.DataFrame(d)
 
-    def fit_series_without_use_expr(self, series: pl.Series) -> "MultiFit":
+    def fit_series_without_use_expr(self, series: pl.Series) -> MultiFit:
         "Fit all the FitSpecs in this MultiFit to the given Series without applying any use_expr filter."
         results = [fitspec.fit_series_without_use_expr(series) for fitspec in self.fitspecs]
         return self.with_results(results)
 
-    def with_windows_aligned(self, values: ArrayLike) -> "MultiFit":
+    def with_windows_aligned(self, values: ArrayLike) -> MultiFit:
         """Return a copy of this MultiFit with every fit window moved by one common factor, within
         1 +- max_fractional_shift, chosen to put the most `values` near all the line peaks at once.
 
@@ -183,7 +185,7 @@ class MultiFit:
         ]
         return dataclasses.replace(self, fitspecs=fitspecs)
 
-    def fit_df(self, df: pl.DataFrame, col: str, good_expr: pl.Expr) -> "MultiFit":
+    def fit_df(self, df: pl.DataFrame, col: str, good_expr: pl.Expr) -> MultiFit:
         """Fit all the FitSpecs in this MultiFit to the given DataFrame column `col` after applying good_expr filter.
         The fit windows first follow a common gain shift of up to max_fractional_shift (see `with_windows_aligned`)."""
         values = mass2.misc.good_series(df, col, good_expr, use_expr=self.default_use_expr).to_numpy()
@@ -194,7 +196,7 @@ class MultiFit:
             results.append(result)
         return multifit.with_results(results)
 
-    def fit_ch(self, ch: "Channel", col: str) -> "MultiFit":
+    def fit_ch(self, ch: Channel, col: str) -> MultiFit:
         """Fit all the FitSpecs in this MultiFit to the given Channel's DataFrame column `col`
         after applying the Channel's good_expr filter."""
         return self.fit_df(ch.df, col, ch.good_expr)
@@ -307,7 +309,7 @@ class MultiFitQuadraticGainStep(RecipeStep):
             self.multifit.plot_results_and_pfit(uncalibrated_name=self.inputs[0], previous_energy2ph=self.previous_energy2ph)
         return plt.gca()
 
-    def drop_debug(self) -> "MultiFitQuadraticGainStep":
+    def drop_debug(self) -> MultiFitQuadraticGainStep:
         "For slimmer object pickling, return a copy of self with the fat debugging info removed"
         return dataclasses.replace(self, multifit=None, previous_energy2ph=None)
 
@@ -337,12 +339,12 @@ class MultiFitQuadraticGainStep(RecipeStep):
     @classmethod
     def learn(
         cls,
-        ch: "Channel",
+        ch: Channel,
         multifit_spec: MultiFit,
         previous_cal_step_index: int,
         calibrated_col: str,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "MultiFitQuadraticGainStep":
+    ) -> MultiFitQuadraticGainStep:
         """Perform a multifit then make a quadratic gain calibration object."""
         raw_step = ch.steps[previous_cal_step_index]
         assert callable(getattr(raw_step, "energy2ph", None))
@@ -383,7 +385,7 @@ class MultiFitMassCalibrationStep(RecipeStep):
         df2 = pl.DataFrame({self.output[0]: out}).with_columns(df)
         return df2
 
-    def drop_debug(self) -> "MultiFitMassCalibrationStep":
+    def drop_debug(self) -> MultiFitMassCalibrationStep:
         "For slimmer object pickling, return a copy of self with the fat debugging info removed"
         return dataclasses.replace(self, multifit=None, previous_energy2ph=None)
 
@@ -410,12 +412,12 @@ class MultiFitMassCalibrationStep(RecipeStep):
     @classmethod
     def learn(
         cls,
-        ch: "Channel",
+        ch: Channel,
         multifit_spec: MultiFit,
         previous_cal_step_index: int,
         calibrated_col: str,
         use_expr: pl.Expr = pl.lit(True),
-    ) -> "MultiFitMassCalibrationStep":
+    ) -> MultiFitMassCalibrationStep:
         """multifit then make a mass calibration object with curve_type=Curvetypes.GAIN and approx=False
         TODO: support more options"""
         raw_step = ch.steps[previous_cal_step_index]

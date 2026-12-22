@@ -2,6 +2,8 @@
 Classes and functions for reading and handling LJH files.
 """
 
+from __future__ import annotations
+
 import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,7 +63,7 @@ class LJHFile(PulseDataFramer):
         return f"""mass2.core.ljhfiles.LJHFile.open("{self.filename}")"""
 
     @classmethod
-    def open(cls, filename: str | Path, max_pulses: int | None = None) -> "LJHFile":
+    def open(cls, filename: str | Path, max_pulses: int | None = None) -> LJHFile:
         """Open an LJH file, parsing its header information and returning an LJHFile object."""
         filename = str(filename)
         header_dict, header_string, header_size = cls.read_header(filename)
@@ -190,12 +192,12 @@ class LJHFile(PulseDataFramer):
         """The size in bytes of each binary pulse record (including the timestamps)"""
         return self.dtype.itemsize
 
-    def recreate_for_worker(self) -> "LJHFile":
+    def recreate_for_worker(self) -> LJHFile:
         """Return a live instance suitable for use in a spawned worker process."""
         # File-backed PulseDataFramers that use memory-mapped files must re-open the file in the worker process.
         return self.reopen_binary()
 
-    def reopen_binary(self, max_pulses: int | None = None) -> "LJHFile":
+    def reopen_binary(self, max_pulses: int | None = None) -> LJHFile:
         """Reopen the underlying binary section of the LJH file, in case its size has changed,
         without re-reading the LJH header section.
 
