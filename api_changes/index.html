@@ -133,41 +133,53 @@
               
                 <h1 id="api-changes">API Changes</h1>
 <h2 id="noise-and-pulse-data-v-215">Noise and pulse data (v 2.1.5)</h2>
-<p>This summary highlights the main migration changes for loading pulse and noise data in <code>mass2</code> as of version 2.1.5 (December 7, 206)</p>
+<p>This summary highlights the main migration changes for loading pulse and noise data in <code>mass2</code> as of version 2.1.5 (December 7, 2026)</p>
 <h3 id="connecting-pulse-data-with-noise-data">Connecting Pulse Data with Noise Data</h3>
 <p>Previously, <code>mass2</code> expected pulse and noise data to be loaded in pairs, one file per channel. This made it difficult to analyze noise once and cache it for easy re-use. It also bloated a <code>mass2.Channel</code> object by bestowing standing access to both pulse and noise data, when the latter was not generally needed. We have changed the noise access patterns now so that noise data are <em>not</em> connected to a <code>Channel</code> or <code>Channels</code> when they are constructed. Instead, noise data are (optionally) connected in a later step, only if needed. ("If needed" will generally mean when one is going to create an optimal filter; for filter construction, either a noise autocorrelation or a noise power spectrum is required.)</p>
 <ul>
-<li><strong>Multi-channel runs (<code>Channels</code>)</strong>:</li>
-<li>Before:
-    <code>python
-    data = mass2.Channels.from_ljh_folder(pulse_folder, noise_folder, exclude_ch_nums=exclude_ch_nums)</code></li>
-<li>Now (version 2.1.5+):
-    <code>python
-    data = mass2.Channels.from_ljh_folder(  # or .from_arrow_folder, if using Arrow files
-        pulse_folder,
-        include_ch_nums=include_ch_nums,
-        exclude_ch_nums=exclude_ch_nums,
-        limit=limit,
-    )
-    data = data.add_noise_analysis(noise_folder)</code></li>
-<li><strong>Single-channel workflows (<code>Channel</code> &amp; <code>NoiseChannel</code>)</strong>:</li>
-<li>Before:
-    <code>python
-    ch = mass2.Channel.from_ljh(pulse_path, noise_path)</code></li>
-<li>Now (LJH files):
-    <code>python
-    ch = mass2.Channel.from_ljh(pulse_path, ch_num=ch_num)
-    nch = mass2.NoiseChannel.from_ljh(noise_path, ch_num=ch_num)
-    noise_model = nch.model_noise(pulse_length=ch.n_samples)
-    ch = ch.with_noise(noise_model)</code></li>
-<li>or (Arrow IPC):
-    <code>python
-    ch = mass2.Channel.from_arrow(pulse_arrow_path, ch_num=ch_num)
-    nch = mass2.NoiseChannel.from_arrow(noise_arrow_path, ch_num=ch_num)
-    noise_model = nch.model_noise(pulse_length=ch.n_samples)
-    ch = ch.with_noise(noise_model)</code></li>
-<li>Single-channel Arrow files without a <code>channel_number</code> column infer the channel number from <code>*_chan&lt;N&gt;</code> filenames.</li>
+<li>
+<p><strong>Multi-channel runs (<code>Channels</code>)</strong>:
+  Before:</p>
+<p><code>python
+data = mass2.Channels.from_ljh_folder(pulse_folder, noise_folder, exclude_ch_nums=exclude_ch_nums)</code></p>
+</li>
 </ul>
+<p>Now (version 2.1.5+):</p>
+<pre><code>```python
+data = mass2.Channels.from_ljh_folder(  # or .from_arrow_folder, if using Arrow files
+    pulse_folder,
+    include_ch_nums=include_ch_nums,
+    exclude_ch_nums=exclude_ch_nums,
+    limit=limit,
+)
+data = data.add_noise_analysis(noise_folder)
+```
+</code></pre>
+<ul>
+<li>
+<p><strong>Single-channel workflows (<code>Channel</code> &amp; <code>NoiseChannel</code>)</strong>:
+  Before:</p>
+<p><code>python
+ch = mass2.Channel.from_ljh(pulse_path, noise_path)</code></p>
+</li>
+</ul>
+<p>Now (LJH files):</p>
+<pre><code>```python
+ch = mass2.Channel.from_ljh(pulse_path, ch_num=ch_num)
+nch = mass2.NoiseChannel.from_ljh(noise_path, ch_num=ch_num)
+noise_model = nch.model_noise(pulse_length=ch.n_samples)
+ch = ch.with_noise(noise_model)
+```
+</code></pre>
+<p>or (Arrow IPC):</p>
+<pre><code>```python
+ch = mass2.Channel.from_arrow(pulse_arrow_path, ch_num=ch_num)
+nch = mass2.NoiseChannel.from_arrow(noise_arrow_path, ch_num=ch_num)
+noise_model = nch.model_noise(pulse_length=ch.n_samples)
+ch = ch.with_noise(noise_model)
+```
+</code></pre>
+<p>Single-channel Arrow files without a <code>channel_number</code> column infer the channel number from <code>*_chan&lt;N&gt;</code> filenames.</p>
 <h3 id="metadata-headers">Metadata &amp; Headers</h3>
 <ul>
 <li><strong><code>channel_metadata.parquet</code> removed</strong>: Channel acquisition metadata is now read from <code>*_configuration.toml</code> (using capitalized keys such as <code>Timebase</code>, <code>Nsamples</code>, <code>Npresamples</code>, <code>SubFrameDivisions</code>, and <code>Channels</code>).</li>
