@@ -2,6 +2,8 @@
 Miscellaneous utility functions used in mass2 for plotting, pickling, statistics, and DataFrame manipulation.
 """
 
+from __future__ import annotations
+
 from numpy.typing import ArrayLike, NDArray
 from typing import Any, TYPE_CHECKING
 import numpy as np
@@ -253,7 +255,7 @@ class PulseDataFramer(ABC):
         @property
         def npulses(self) -> int: ...
 
-    def recreate_for_worker(self) -> "PulseDataFramer":
+    def recreate_for_worker(self) -> PulseDataFramer:
         """Return a live instance suitable for use in a spawned worker process."""
         # For subclasses that need to do something special to be usable in a worker process, override this method.
         # Specifically, file-backed PulseDataFramers that use memory-mapped files must re-open the file in the worker process.
@@ -273,7 +275,7 @@ class PulseDataFramer(ABC):
         for i in range(0, self.npulses, chunksize):
             yield self.load_raw_chunk(i, i + chunksize, extra_fields=extra_fields)
 
-    def select_rows(self, indices: ArrayLike) -> "PulseDataFramer":
+    def select_rows(self, indices: ArrayLike) -> PulseDataFramer:
         """Return a new PulseDataFramer serving rows `indices[0], indices[1], ...` of this one, in that
         order (repeats allowed). Used to keep a Channel's `pulseframer` in sync with its dataframe after
         row-reordering operations such as `head`, `tail`, or `sample`."""
@@ -413,7 +415,7 @@ class PulseDataFromNumpy(PulseDataFramer):
         return pl.DataFrame({"pulse": self.pulses[list(ids)]})
 
 
-def concat_pulseframers(framers: Iterable["PulseDataFramer | None"]) -> "PulseDataFramer | None":
+def concat_pulseframers(framers: Iterable[PulseDataFramer | None]) -> PulseDataFramer | None:
     """Combine a sequence of per-source PulseDataFramers into one that serves their raw pulses end-to-end,
     in order. Returns None if any input is None, since raw pulses for that part would then be unavailable."""
     non_none: list[PulseDataFramer] = []

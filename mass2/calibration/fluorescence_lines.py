@@ -5,6 +5,8 @@ fluorescence_lines.py
 Tools for fitting and simulating X-ray fluorescence lines.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from functools import cached_property
 from collections.abc import Callable
@@ -292,9 +294,7 @@ class SpectralLine:
         return np.sqrt(fwhm2)
 
     @classmethod
-    def quick_monochromatic_line(
-        cls, name: str, energy: float, lorentzian_fwhm: float, intrinsic_sigma: float = 0.0
-    ) -> "SpectralLine":
+    def quick_monochromatic_line(cls, name: str, energy: float, lorentzian_fwhm: float, intrinsic_sigma: float = 0.0) -> SpectralLine:
         """
         Create a quick monochromatic line. Intended for use in calibration when we know a line energy, but not a lineshape model.
         Returns and instrance of SpectralLine with most fields having contents like "unknown: quick_line". The line will have
@@ -346,7 +346,7 @@ class SpectralLine:
         reference_measurement_type: str | None = None,
         is_default_material: bool = True,
         allow_replacement: bool = True,
-    ) -> "SpectralLine":
+    ) -> SpectralLine:
         """Add a new SpectralLine to the `mass2.fluorescence_lines.spectra` dictionary, and as a variable in this module."""
         # require exactly one method of specifying the amplitude of each component
         assert reference_amplitude_type in {

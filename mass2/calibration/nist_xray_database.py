@@ -19,6 +19,8 @@ J. Fowler, NIST
 February 2014
 """
 
+from __future__ import annotations
+
 import os
 import urllib.request
 import pylab as plt
@@ -190,7 +192,7 @@ class NISTXrayDBFile:
         "LG1": "L2N4",
     }
 
-    def get_lines_by_type(self, linetype: str) -> tuple["NISTXrayLine", ...]:
+    def get_lines_by_type(self, linetype: str) -> tuple[NISTXrayLine, ...]:
         """Return a tuple containing all lines of a certain type, e.g., "KL3".
         See self.LINE_NICKNAMES for some known line "nicknames"."""
         linetype = linetype.upper()
@@ -208,7 +210,7 @@ class NISTXrayDBFile:
                 lines.append(self.lines[linename])
         return tuple(lines)
 
-    def __getitem__(self, key: str) -> "NISTXrayLine":
+    def __getitem__(self, key: str) -> NISTXrayLine:
         """Get a line by its full name, e.g., "Fe KL3", or by a nickname, e.g., "Fe Kalpha1".
 
         Parameters

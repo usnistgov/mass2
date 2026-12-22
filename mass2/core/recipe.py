@@ -2,6 +2,8 @@
 Define RecipeStep and Recipe classes for processing pulse data in a sequence of steps.
 """
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 import dataclasses
 from dataclasses import dataclass
@@ -56,7 +58,7 @@ class RecipeStep(ABC):
         plt.text(0.0, 0.5, f"No plot defined for: {self.description}")
         return plt.gca()
 
-    def drop_debug(self) -> "RecipeStep":
+    def drop_debug(self) -> RecipeStep:
         "Return self, or a copy of it with debug information removed"
         return self
 
@@ -180,7 +182,7 @@ class ChangeTimeZoneStep(RecipeStep):
         return df.with_columns([change_zone(col_name) for col_name in self.inputs])
 
     @classmethod
-    def new(cls, new_time_zone: str, inputs: list[str] = []) -> "ChangeTimeZoneStep":
+    def new(cls, new_time_zone: str, inputs: list[str] = []) -> ChangeTimeZoneStep:
         """Create a ChangeTimeZoneStep
 
         Parameters
@@ -336,7 +338,7 @@ class Recipe(Sequence[RecipeStep]):
         return df
 
     @classmethod
-    def new_empty(cls) -> "Recipe":
+    def new_empty(cls) -> Recipe:
         """Create a new empty Recipe."""
         return cls([])
 
@@ -358,12 +360,12 @@ class Recipe(Sequence[RecipeStep]):
         """Return the number of steps in the recipe."""
         return len(self.steps)
 
-    def with_step(self, step: RecipeStep) -> "Recipe":
+    def with_step(self, step: RecipeStep) -> Recipe:
         """Create a new Recipe with the given step added to the end."""
         # return a new Recipe with the step added, no mutation!
         return Recipe(self.steps + [step])
 
-    def trim_dead_ends(self, required_fields: Iterable[str] | str | None, drop_debug: bool = True) -> "Recipe":
+    def trim_dead_ends(self, required_fields: Iterable[str] | str | None, drop_debug: bool = True) -> Recipe:
         """Create a new Recipe object with all dead-end steps (and optionally also debug info) removed.
 
         The purpose is to replace the fully useful interactive Recipe with a trimmed-down object that can
@@ -435,7 +437,7 @@ class Recipe(Sequence[RecipeStep]):
                     steps.append(self[i])
         return Recipe(steps)
 
-    def trim_debug_info(self) -> "Recipe":
+    def trim_debug_info(self) -> Recipe:
         """Create a new Recipe object with all debug info removed from each step, but no steps removed.
 
         The following are exactly equivalent:
