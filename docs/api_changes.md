@@ -11,7 +11,7 @@ Previously, `mass2` expected pulse and noise data to be loaded in pairs, one fil
 - **Multi-channel runs (`Channels`)**:
   - Before:
     ```python
-    data = mass2.Channels.from_ljh_folder(pulse_folder, noise_folder exclude_ch_nums=exclude_ch_nums)
+    data = mass2.Channels.from_ljh_folder(pulse_folder, noise_folder, exclude_ch_nums=exclude_ch_nums)
     ```
   - Now (version 2.1.5+):
     ```python
