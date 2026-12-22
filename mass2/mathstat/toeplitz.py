@@ -11,6 +11,8 @@ Created on Nov 7, 2011
 Author: Joe Fowler
 """
 
+from __future__ import annotations
+
 import numpy as np
 from scipy.signal import fftconvolve, correlate
 from scipy import linalg
@@ -36,7 +38,7 @@ class LowerTriangularToeplitz:
     firstcol: np.ndarray
 
     @classmethod
-    def fromLastRow(cls, lastrow: ArrayLike) -> "LowerTriangularToeplitz":
+    def fromLastRow(cls, lastrow: ArrayLike) -> LowerTriangularToeplitz:
         """Generate an `LowerTriangularToeplitz` from its last row, rather than the default (first column)"""
         vec = np.array(lastrow)[::-1]
         return cls(vec)
@@ -94,7 +96,7 @@ class LowerTriangularToeplitz:
         """
         return linalg.toeplitz(self.firstcol, [self.firstcol[0]] + (self.N - 1) * [0])
 
-    def inverse(self) -> "LowerTriangularToeplitz":
+    def inverse(self) -> LowerTriangularToeplitz:
         """Return the inverse of self.
 
         Returns
@@ -109,7 +111,7 @@ class LowerTriangularToeplitz:
         return LowerTriangularToeplitz(b)
 
     @property
-    def T(self) -> "UpperTriangularToeplitz":
+    def T(self) -> UpperTriangularToeplitz:
         """Return the transpose of self
 
         Returns
@@ -127,7 +129,7 @@ class UpperTriangularToeplitz:
     toprow: np.ndarray
 
     @classmethod
-    def fromLastCol(cls, lastcol: ArrayLike) -> "UpperTriangularToeplitz":
+    def fromLastCol(cls, lastcol: ArrayLike) -> UpperTriangularToeplitz:
         """Generate an `UpperTriangularToeplitz` from its last column, rather than the default (top row)"""
         vec = np.array(lastcol)[::-1]
         return cls(vec)
@@ -187,7 +189,7 @@ class UpperTriangularToeplitz:
         """
         return linalg.toeplitz([self.toprow[0]] + (self.N - 1) * [0], self.toprow)
 
-    def inverse(self) -> "UpperTriangularToeplitz":
+    def inverse(self) -> UpperTriangularToeplitz:
         """Return the inverse of self.
 
         Returns
@@ -310,7 +312,7 @@ class SymmetricToeplitz:
     L2: LowerTriangularToeplitz
 
     @classmethod
-    def fromFirstCol(cls, firstcol: ArrayLike) -> "SymmetricToeplitz":
+    def fromFirstCol(cls, firstcol: ArrayLike) -> SymmetricToeplitz:
         """Generate a `SymmetricToeplitz` from its first column."""
         firstcol = np.asarray(firstcol)
 
@@ -324,7 +326,7 @@ class SymmetricToeplitz:
         return cls(firstcol, fvec, bvec, L1, L2)
 
     @classmethod
-    def fromLastCol(cls, lastcol: ArrayLike) -> "SymmetricToeplitz":
+    def fromLastCol(cls, lastcol: ArrayLike) -> SymmetricToeplitz:
         """Generate a `SymmetricToeplitz` from its last column."""
         firstcol = np.array(lastcol)[::-1]
         return cls.fromFirstCol(firstcol)
@@ -335,7 +337,7 @@ class SymmetricToeplitz:
         return len(self.firstcol)
 
     @property
-    def T(self) -> "SymmetricToeplitz":
+    def T(self) -> SymmetricToeplitz:
         """The transpose of self, which is identically self."""
         return self
 

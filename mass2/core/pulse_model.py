@@ -2,6 +2,8 @@
 Pulse model object, to hold a low-dimensional linear basis able to express all normal pulses,
 """
 
+from __future__ import annotations
+
 from numpy.typing import NDArray
 import pylab as plt
 import numpy as np
@@ -95,7 +97,7 @@ class PulseModel:
         hdf5_group["svdbasis/noise_autocorr"] = self.noise_autocorr
 
     @classmethod
-    def fromHDF5(cls, hdf5_group: h5py.Group) -> "PulseModel":
+    def fromHDF5(cls, hdf5_group: h5py.Group) -> PulseModel:
         """Restore a pulse model from an HDF5 group."""
         projectors = hdf5_group["svdbasis/projectors"][()]
         n_basis = projectors.shape[0]

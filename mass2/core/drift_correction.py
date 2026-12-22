@@ -2,6 +2,8 @@
 Provide `DriftCorrectStep` and `DriftCorrection` for correcting gain drifts that correlate with pretrigger mean.
 """
 
+from __future__ import annotations
+
 from typing import Any, TYPE_CHECKING
 from numpy.typing import ArrayLike, NDArray
 import numpy as np
@@ -18,14 +20,14 @@ if TYPE_CHECKING:
     from .channel import Channel
 
 
-def drift_correct_mass(indicator: ArrayLike, uncorrected: ArrayLike) -> "DriftCorrection":
+def drift_correct_mass(indicator: ArrayLike, uncorrected: ArrayLike) -> DriftCorrection:
     """Determine drift correction parameters using mass2.core.analysis_algorithms.drift_correct."""
     slope, dc_info = mass2.core.analysis_algorithms.drift_correct(indicator, uncorrected)
     offset = dc_info["median_pretrig_mean"]
     return DriftCorrection(slope=slope, offset=offset)
 
 
-def drift_correct_wip(indicator: ArrayLike, uncorrected: ArrayLike) -> "DriftCorrection":
+def drift_correct_wip(indicator: ArrayLike, uncorrected: ArrayLike) -> DriftCorrection:
     """Work in progress to Determine drift correction parameters directly (??)."""
     opt_result, offset = mass2.core.rough_cal.minimize_entropy_linear(
         np.asarray(indicator),
@@ -70,8 +72,8 @@ class DriftCorrectStep(RecipeStep):
 
     @classmethod
     def learn(
-        cls, ch: "Channel", indicator_col: str, uncorrected_col: str, corrected_col: str | None, use_expr: pl.Expr
-    ) -> "DriftCorrectStep":
+        cls, ch: Channel, indicator_col: str, uncorrected_col: str, corrected_col: str | None, use_expr: pl.Expr
+    ) -> DriftCorrectStep:
         """Create a DriftCorrectStep by learning the correction from data in the given Channel."""
         if corrected_col is None:
             corrected_col = uncorrected_col + "_dc"
@@ -145,8 +147,8 @@ class TimeDriftCorrectStep(RecipeStep):
 
     @classmethod
     def learn(
-        cls, ch: "Channel", time_col: str, uncorrected_col: str, corrected_col: str | None, use_expr: pl.Expr, **kwargs: Any
-    ) -> "TimeDriftCorrectStep":
+        cls, ch: Channel, time_col: str, uncorrected_col: str, corrected_col: str | None, use_expr: pl.Expr, **kwargs: Any
+    ) -> TimeDriftCorrectStep:
         """Create a DriftCorrectStep by learning the correction from data in the given Channel."""
         if corrected_col is None:
             corrected_col = uncorrected_col + "_dc"

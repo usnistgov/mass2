@@ -2,6 +2,8 @@
 Classes and functions to correct for arrival-time bias in optimal filtering.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import scipy as sp
 from numpy.typing import NDArray, ArrayLike
@@ -73,7 +75,7 @@ class PhaseCorrector:
         return self.correct(phase_indicator, ph)
 
     @classmethod
-    def fromHDF5(cls, hdf5_group: h5py.Group, name: str = "phase_correction") -> "PhaseCorrector":
+    def fromHDF5(cls, hdf5_group: h5py.Group, name: str = "phase_correction") -> PhaseCorrector:
         """Recover a PhaseCorrector object from the given HDF5 group."""
         x = hdf5_group[f"{name}/phase_uniformifier_x"][()]
         y = hdf5_group[f"{name}/phase_uniformifier_y"][()]

@@ -2,6 +2,8 @@
 Provide `OptimalFilterStep`, a step to apply an optimal filter to pulse data in a DataFrame.
 """
 
+from __future__ import annotations
+
 import polars as pl
 from dataclasses import dataclass
 import dataclasses
@@ -20,7 +22,7 @@ class OptimalFilterStep(RecipeStep):
 
     filter: Filter
     noise_model: NoiseModel | None
-    filter_maker: "FilterMaker"
+    filter_maker: FilterMaker
     transform_raw: Callable | None = None
 
     def calc_from_df(self, df: pl.DataFrame, pulseframer: PulseDataFramer | None = None) -> pl.DataFrame:
@@ -45,6 +47,6 @@ class OptimalFilterStep(RecipeStep):
         self.filter.plot(axis)
         return axis
 
-    def drop_debug(self) -> "OptimalFilterStep":
+    def drop_debug(self) -> OptimalFilterStep:
         """Return a copy of this step with debugging information (the NoiseModel) removed."""
         return dataclasses.replace(self, noise_model=None)

@@ -2,6 +2,8 @@
 Models for X-ray filter and detector efficiency.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from uncertainties import ufloat, Variable
 from uncertainties import unumpy as unp
@@ -28,9 +30,9 @@ class FilterStack:
     """Represent a sequence of named materials"""
 
     name: str
-    components: list["Filter | FilterStack"] = field(default_factory=list)
+    components: list[Filter | FilterStack] = field(default_factory=list)
 
-    def add(self, film: "Filter | FilterStack") -> None:
+    def add(self, film: Filter | FilterStack) -> None:
         """Add a Filter or FilterStack to this FilterStack."""
         self.components.append(film)
 
@@ -151,7 +153,7 @@ class Filter:
         density_g_per_cm3: ArrayLike | None = None,
         fill_fraction: Variable = ufloat(1, 1e-8),
         absorber: bool = False,
-    ) -> "Filter":
+    ) -> Filter:
         """Create a Filter from the given parameters, filling in defaults as needed."""
         material = np.array(material, ndmin=1)
         atomic_number = np.array([xraydb.atomic_number(iMaterial) for iMaterial in material], ndmin=1)

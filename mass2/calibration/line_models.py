@@ -2,6 +2,8 @@
 Implements MLEModel, CompositeMLEModel, GenericLineModel
 """
 
+from __future__ import annotations
+
 from typing import Any, TYPE_CHECKING
 from collections.abc import Callable
 from numpy.typing import ArrayLike, NDArray
@@ -153,23 +155,23 @@ class MLEModel(lmfit.Model):
             out = "{}, {}".format(out, ", ".join(opts))
         return f"{type(self).__name__}({out})"
 
-    def __add__(self, other: lmfit.Model) -> "CompositeMLEModel":
+    def __add__(self, other: lmfit.Model) -> CompositeMLEModel:
         """Sum of two models"""
         return CompositeMLEModel(self, other, lmfit.model.operator.add)
 
-    def __sub__(self, other: lmfit.Model) -> "CompositeMLEModel":
+    def __sub__(self, other: lmfit.Model) -> CompositeMLEModel:
         """Difference of two models"""
         return CompositeMLEModel(self, other, lmfit.model.operator.sub)
 
-    def __mul__(self, other: lmfit.Model) -> "CompositeMLEModel":
+    def __mul__(self, other: lmfit.Model) -> CompositeMLEModel:
         """Product of two models"""
         return CompositeMLEModel(self, other, lmfit.model.operator.mul)
 
-    def __truediv__(self, other: lmfit.Model) -> "CompositeMLEModel":
+    def __truediv__(self, other: lmfit.Model) -> CompositeMLEModel:
         """Ratio of two models"""
         return CompositeMLEModel(self, other, lmfit.model.operator.truediv)
 
-    def fit(self, *args: Any, minimum_bins_per_fwhm: float | None = 3, **kwargs: Any) -> "LineModelResult":
+    def fit(self, *args: Any, minimum_bins_per_fwhm: float | None = 3, **kwargs: Any) -> LineModelResult:
         """as lmfit.Model.fit except
         1. the default method is "least_squares because it gives error bars more often at 1.5-2.0X speed penalty
         2. supports "leastsq_refit" which uses "leastsq" to fit, but if there are no error bars, refits with
@@ -192,7 +194,7 @@ class MLEModel(lmfit.Model):
         result._validate_bins_per_fwhm(minimum_bins_per_fwhm)
         return result
 
-    def _fit(self, *args: Any, **kwargs: Any) -> "LineModelResult":
+    def _fit(self, *args: Any, **kwargs: Any) -> LineModelResult:
         """internal implementation of fit to add support for "leastsq_refit" method"""
         if kwargs["method"] == "leastsq_refit":
             # First fit with leastsq (the fastest method)
@@ -226,19 +228,19 @@ class CompositeMLEModel(MLEModel, lmfit.CompositeModel, _CompositeMetadataMixin)
     "Maximum-Likelihood Fits to Histograms for Improved Parameter Estimation"
     """
 
-    def __add__(self, other: lmfit.Model) -> "CompositeMLEModel":
+    def __add__(self, other: lmfit.Model) -> CompositeMLEModel:
         """Sum of two models"""
         return CompositeMLEModel(self, other, lmfit.model.operator.add)
 
-    def __sub__(self, other: lmfit.Model) -> "CompositeMLEModel":
+    def __sub__(self, other: lmfit.Model) -> CompositeMLEModel:
         """Difference of two models"""
         return CompositeMLEModel(self, other, lmfit.model.operator.sub)
 
-    def __mul__(self, other: lmfit.Model) -> "CompositeMLEModel":
+    def __mul__(self, other: lmfit.Model) -> CompositeMLEModel:
         """Product of two models"""
         return CompositeMLEModel(self, other, lmfit.model.operator.mul)
 
-    def __truediv__(self, other: lmfit.Model) -> "CompositeMLEModel":
+    def __truediv__(self, other: lmfit.Model) -> CompositeMLEModel:
         """Ratio of two models"""
         return CompositeMLEModel(self, other, lmfit.model.operator.truediv)
 
@@ -248,7 +250,7 @@ class GenericLineModel(MLEModel, _CompositeMetadataMixin):
 
     def __init__(
         self,
-        spect: "SpectralLine",
+        spect: SpectralLine,
         independent_vars: list[str] = ["bin_centers"],
         prefix: str = "",
         nan_policy: str = "raise",
