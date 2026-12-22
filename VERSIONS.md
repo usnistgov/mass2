@@ -2,15 +2,17 @@
 
 ## Mass Version 2 (2025-present)
 
-**2.1.6** December 8, 2026-
+**2.1.6** December 22, 2026
+* Add ability to convert LJH raw pulse files into Arrow IPC or Parquet formats (issue 164)
+* Add Arrow file readers (issues 177, 219). This change and several others will change user scipts.
+* Read `*_configuration.toml` file in the Arrow directory.
 * Change static type checker from `mypy` to `ty` (issue 210).
 * Make `Channels.map` able to run in parallel by channel (issue 216).
 * Add several small changes made during the July-Dec prototyping on Apache file formats.
 * Run a new `RecipeStep` for user-created `EnergyCalibration` (issue 211).
 * Change dataframe-backed `ChannelHeader` to a simpler `ChannelMetadata` object.
-* Add ability to convert LJH raw pulse files into Arrow IPC or Parquet formats (issue 164)
-* Add Arrow file readers (issues 177, 219). This change and several others will change user scipts.
-* Read `*_configuration.toml` file in the Arrow directory.
+* Add `api_changes.md` to documentation to explain how to use new noise API.
+* If certain pulse summaries come from DASTARD Arrow files, recipes that re-compute them don't fail.
 
 **2.1.5** December 7, 2026
 * Connect a `mass2.Channel` with a `NoiseModel`, not a `NoiseChannel`. The latter can yield
