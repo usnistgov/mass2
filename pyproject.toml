@@ -29,7 +29,7 @@ dependencies = [
     "progress",
     "pulsedata @ git+https://github.com/ggggggggg/pulsedata",
     "pyarrow>23.0.0",
-    "pyqt5",
+    "pyqt6",
     "pyyaml",
     "rich",
     "scikit-learn",

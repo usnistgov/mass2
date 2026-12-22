@@ -2,6 +2,9 @@
 
 ## Mass Version 2 (2025-present)
 
+**2.1.7** December 22, 2026-
+* Require `PyQt6`, not `PyQt5`.
+
 **2.1.6** December 22, 2026
 * Add ability to convert LJH raw pulse files into Arrow IPC or Parquet formats (issue 164)
 * Add Arrow file readers (issues 177, 219). This change and several others will change user scipts.
