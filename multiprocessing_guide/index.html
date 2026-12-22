@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://usnistgov.github.io/mass2/multiprocessing_guide/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Multiprocessing - Mass2</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../assets/_mkdocstrings.css" rel="stylesheet" />
+        <link href="https://unpkg.com/katex@0/dist/katex.min.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Multiprocessing";
+        var mkdocs_page_input_path = "multiprocessing_guide.md";
+        var mkdocs_page_url = "/mass2/multiprocessing_guide/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Mass2
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../getting_started/">Getting started</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../demo_plot/">Demo plot</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api_changes/">API changes</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Optimal filtering and related topics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../filtering/">Optimal filtering</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../noise_modeling/">Noise modeling</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Emission lines and calibration</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../energy_calibration/">Energy calibration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../fluorescence/">Atomic fluorescence</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../line_fitting/">Line fitting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../hci_lines_from_asd/">Highly-charged ion lines</a>
+                  </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../xray_efficiency_models/">X-ray efficiency models</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Digging deeper</span></p>
+              <ul class="current">
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Multiprocessing</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#when-to-choose-multiprocessing">When to Choose Multiprocessing</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#practical-usage-notes">Practical Usage Notes</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../LJHfiles/">LJH file format</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../docstrings/">Core docstrings</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../docstrings2/">Other docstrings</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../tests/">Testing</a>
+                  </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../about/">About</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Mass2</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Digging deeper</li>
+      <li class="breadcrumb-item active">Multiprocessing</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="choosing-multiprocessing-for-channel-mapping">Choosing Multiprocessing for Channel Mapping</h1>
+<p>The <code>Channels.map()</code> method supports running per-channel functions sequentially (<code>use_multiprocessing=False</code>, the default) or in parallel via <code>ProcessPoolExecutor</code> (<code>use_multiprocessing=True</code>). There is also an optional <code>max_workers</code> argument. (By default, the system decides how many workers to use, generally or always (?) choosing one worker per CPU on the system.) Because <code>mass2</code> targets Windows and macOS (<code>spawn</code>) in addition to Linux, deciding when to use multiprocessing depends primarily on <strong>how much work each channel does</strong>, not just how many channels you have.</p>
+<p>For noise analysis, the <code>Channels.add_noise_analysis()</code> function will similarly use multiprocessing (but in this case, it's the default). Of course, noise analysis is cached to disk and</p>
+<h2 id="when-to-choose-multiprocessing">When to Choose Multiprocessing</h2>
+<ul>
+<li><strong>Prefer sequential (<code>use_multiprocessing=False</code>) when:</strong></li>
+<li>Each channel's step is fast (for example, quick summaries, lightweight DataFrame column operations, or steps taking well less than one second per channel).</li>
+<li>You are debugging, iterating interactively, or running on a small subset of channels.</li>
+<li>
+<p>You want to avoid spawning child processes, re-importing packages on <code>spawn</code> platforms, and pickling <code>Channel</code> objects and DataFrames back and forth.</p>
+</li>
+<li>
+<p><strong>Prefer multiprocessing (<code>use_multiprocessing=True</code>) when:</strong></p>
+</li>
+<li>Each channel takes substantial CPU time (such as fitting, filtering, or heavier multi-pulse analysis) where parallel execution across workers outweighs startup and serialization overhead. This overhead is likely to run into multiple seconds for an array with 200+ channels.</li>
+<li>
+<p>You have enough channels and sufficient per-channel runtime to amortize process creation, <code>pickle</code> round-trips, and re-opening memory maps in worker processes.</p>
+</li>
+<li>
+<p><strong>Keep in mind how timing is measured:</strong></p>
+</li>
+<li>Multiprocessing can reduce main-process CPU time while still taking longer in <strong>wall-clock time</strong> on fast steps or smaller batches due to process startup, pickling, file/cloud storage latency, or native thread contention.</li>
+<li>Always benchmark a small representative sample with <code>use_multiprocessing=False</code> vs. <code>use_multiprocessing=True</code> before running a full dataset.</li>
+</ul>
+<h2 id="practical-usage-notes">Practical Usage Notes</h2>
+<ul>
+<li><strong>Define mapped functions at module top level:</strong> Under <code>spawn</code>, <code>ProcessPoolExecutor</code> pickles <code>f</code> and worker helpers. To define a task, create a module-level function in your script or notebook; you must avoid using <code>lambda</code> expressions or locally nested functions for the task.</li>
+<li><strong>Pulse framers across processes:</strong> <code>Channel</code> omits <code>pulseframer</code> during pickling to keep saved objects clean for disk storage. During multiprocessing, channels are (in effect) pickled before sending them to one of the parallel worker processes. This means that worker execution must restore the framer via <code>recreate_for_worker()</code> when available, and <code>map_channels</code> restores the original <code>pulseframer</code> on returned channels at the end.</li>
+<li><strong>Error handling:</strong> Exceptions on individual channels are recorded as <code>BadChannel</code> entries by default (<code>allow_throw=False</code>), while <code>KeyboardInterrupt</code> propagates and <code>allow_throw=True</code> re-raises exceptions immediately.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../xray_efficiency_models/" class="btn btn-neutral float-left" title="X-ray efficiency models"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../LJHfiles/" class="btn btn-neutral float-right" title="LJH file format">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../xray_efficiency_models/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../LJHfiles/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/katex.min.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/contrib/auto-render.min.js"></script>
+      <script src="../javascripts/katex.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

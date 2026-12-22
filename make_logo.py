@@ -46,4 +46,4 @@ def logo(seed=46):
         plt.plot(t, x - 0.1 * i - 0.35, color=cm(i / (ndets - 0.5)))
         print
 
-    plt.ylim([-0.4 - 0.1 * ndets, 1.2 + 0.03 * ndets])
+    plt.ylim(-0.4 - 0.1 * ndets, 1.2 + 0.03 * ndets)

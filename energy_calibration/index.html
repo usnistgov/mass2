@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://usnistgov.github.io/mass2/energy_calibration/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Energy calibration - Mass2</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../assets/_mkdocstrings.css" rel="stylesheet" />
+        <link href="https://unpkg.com/katex@0/dist/katex.min.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Energy calibration";
+        var mkdocs_page_input_path = "energy_calibration.md";
+        var mkdocs_page_url = "/mass2/energy_calibration/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Mass2
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../getting_started/">Getting started</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../demo_plot/">Demo plot</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api_changes/">API changes</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Optimal filtering and related topics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../filtering/">Optimal filtering</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../noise_modeling/">Noise modeling</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Emission lines and calibration</span></p>
+              <ul class="current">
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Energy calibration</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#how-calibration-fits-into-recipe-and-recipestep">How Calibration Fits Into Recipe and RecipeStep</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#approaches-to-energy-calibration">Approaches to Energy Calibration</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#1-combinatoric-rough-calibration-roughcalibrationsteplearn_combinatoric">1. Combinatoric Rough Calibration (RoughCalibrationStep.learn_combinatoric)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#2-three-peak-gain-curve-calibration-roughcalibrationsteplearn_3peak">2. Three-Peak Gain-Curve Calibration (RoughCalibrationStep.learn_3peak)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#3-stepwise-heuristic-calibration-stepwisecalsteplearn-learn_stepwise_cal">3. Stepwise Heuristic Calibration (StepwiseCalStep.learn / learn_stepwise_cal)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#4-bringing-your-own-calibration-usercalibrationstep">4. Bringing Your Own Calibration (UserCalibrationStep)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#5-line-shape-fitting-multifit-and-multifit_mass_cal">5. Line-Shape Fitting (MultiFit and multifit_mass_cal)</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#calibration-methods-in-operation">Calibration Methods in Operation</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#practical-workflow-tips">Practical Workflow Tips</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../fluorescence/">Atomic fluorescence</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../line_fitting/">Line fitting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../hci_lines_from_asd/">Highly-charged ion lines</a>
+                  </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../xray_efficiency_models/">X-ray efficiency models</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Digging deeper</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../multiprocessing_guide/">Multiprocessing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../LJHfiles/">LJH file format</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../docstrings/">Core docstrings</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../docstrings2/">Other docstrings</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../tests/">Testing</a>
+                  </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../about/">About</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Mass2</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Emission lines and calibration</li>
+      <li class="breadcrumb-item active">Energy calibration</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="energy-calibration-in-mass2">Energy Calibration in Mass2</h1>
+<p>Energy calibration maps uncalibrated pulse size measurements to photon energy in electron volts (<span class="arithmatex">\(\text{eV}\)</span>). In typical usage, these measurements would be optimally filtered pulse heights, but they could be raw pulse RMS values, peak value, or any other pulse amplitude estimator. In <code>mass2</code>, calibration operations are encapsulated as immutable <code>RecipeStep</code> objects attached to a, allowing you to train calibrations interactively, inspect diagnostic plots, trim intermediate steps, and replay recipes on new data.</p>
+<p>Often, users will want to create two or more successive calibration steps, each earlier step making it easier to perform a more accurate next step. For instance, one might first do a rough calibration using peak detection on a smoothed spectrum. This rough calibration might produce a data set named <code>"energy_approx"</code>. Its inverse (<code>energy2ph</code>) can be used to estimate energy ranges in pulse height units, enabling fits or other methods for a more accurate second calibration.</p>
+<p>This guide introduces the main calibration approaches available in <code>mass2</code>, how they fit into the <code>Recipe</code> model, and how they connect to spectral line models and efficiency corrections. It was written mostly by Gemini AI, so hallucinations are possible.</p>
+<hr/>
+<h2 id="how-calibration-fits-into-recipe-and-recipestep">How Calibration Fits Into <code>Recipe</code> and <code>RecipeStep</code></h2>
+<p>In <code>mass2</code>, a sequence of analysis steps form a <code>Recipe</code>. Rather than mutating existing data, each step operates named input columns from a <code>Channel</code>'s Polars <code>DataFrame</code>, applies a transformation via the step's <code>calc_from_df</code> method, and writes new output column(s).</p>
+<p>Key characteristics shared by calibration steps include:</p>
+<ul>
+<li><strong>Inputs and outputs:</strong> A step designates a list of one or more columns as <code>inputs</code> (such as <code>["5lagy_dc"]</code> or <code>["filtValue"]</code>) and a list of <code>output</code> (such as <code>["energy_5lagy_dc"]</code> or <code>["energy_5lagy_best"]</code>). Energy calibration steps have a single input and a single output, but they must still be expressed as lists, to fit with the general frame.</li>
+<li><strong>Selection expressions:</strong> Each step carries <code>good_expr</code> (persisted across analysis steps to track good pulses) and <code>use_expr</code> (a Polars expression used to scope a given step, such as <code>pl.col("state_label") == "CAL2"</code>).</li>
+<li><strong>Forward and inverse mapping:</strong> Calibration steps expose <code>ph2energy</code> (for <code>calc_from_df</code> and converting pulse heights to energy) and <code>energy2ph(energy)</code> (for projecting known energies back into pulse-height space). These are the forward and inverse calibration functions, respectively.</li>
+<li><strong>Diagnostics and slimming:</strong> Steps can implement <code>dbg_plot(df_after, ...)</code> for diagnostic plots and <code>drop_debug()</code> to strip heavy diagnostic payloads (such as smoothed peak-finding results) when saving lean recipes.</li>
+</ul>
+<hr/>
+<h2 id="approaches-to-energy-calibration">Approaches to Energy Calibration</h2>
+<p>Depending on how well your lines are separated, how many peaks are present, how high-contrast and isolated those peaks are, and whether you have prior knowledge of the energy scale, <code>mass2</code> provides several ways to calibrate pulse heights to energy:</p>
+<h3 id="1-combinatoric-rough-calibration-roughcalibrationsteplearn_combinatoric">1. Combinatoric Rough Calibration (<code>RoughCalibrationStep.learn_combinatoric</code>)</h3>
+<p>Combinatoric rough calibration identifies candidate peaks by smoothing a histogram of pulse heights with a Gaussian kernel (via FFTs) and finding local maxima, then assigns candidate pulse heights to target spectral lines by minimizing the RMS energy residual across combinations.</p>
+<ul>
+<li><strong>When to use it:</strong> When you have a set of known calibration lines (from <code>line_names</code> resolved via <code>line_names_and_energies</code>) and want an automated assignment based on assuming minimum curvature of the gain curve.</li>
+<li><strong>How peak assignment works:</strong> Peaks are sorted by prominence and trimmed to <code>len(ee) + n_extra</code> candidates. Candidate assignments are scored by fitting a gain curve (where gain is pulse height divided by energy, <span class="arithmatex">\(g = \text{PH} / E\)</span>) and evaluating energy residuals.</li>
+<li><strong>Gain-curve guardrails:</strong> When more than one line is used, <code>learn_combinatoric</code> checks <code>phzerogain()</code>—the pulse height where gain drops to zero—and can tighten <code>good_expr</code> to exclude pulses above <code>max_ph</code> (when positive and above the median uncalibrated value).</li>
+<li><strong>Height-constrained variant (<code>learn_combinatoric_height_info</code>):</strong> If you have prior constraints on which peak indices are allowed to match which lines, <code>learn_combinatoric_height_info</code> enforces <code>line_heights_allowed</code> while ranking assignments.</li>
+</ul>
+<h3 id="2-three-peak-gain-curve-calibration-roughcalibrationsteplearn_3peak">2. Three-Peak Gain-Curve Calibration (<code>RoughCalibrationStep.learn_3peak</code>)</h3>
+<p>When there are multiple candidate peaks and potential misassignments, <code>learn_3peak</code> narrows down 3-peak assignments first and tests how well each extrapolates across the full set of target lines.</p>
+<ul>
+<li><strong>How it works:</strong></li>
+<li>Smooths the uncalibrated pulse-height distribution using <code>fwhm_pulse_height_units</code> and selects up to <code>len(line_names) + n_extra_peaks</code> prominent peaks.</li>
+<li>Uses <code>rank_3peak_assignments</code> to screen 3-line pairs/triplets assuming a decreasing gain curve (negative gain slope, bounded gain fraction at <span class="arithmatex">\(\text{PH} = 30{,}000\)</span>, and fractional error on the third peak below <code>max_fractional_energy_error_3rd_assignment</code>).</li>
+<li>Evaluates each candidate 3-peak assignment with <code>eval_3peak_assignment_pfit_gain</code>, fitting a quadratic polynomial gain curve, inverting it (<code>energy2ph</code>) to predict pulse heights for all target lines, matching nearest candidate pulse heights (<code>join_asof</code>), and checking physical gain criteria (negative derivative at zero pulse height, positive gain at <span class="arithmatex">\(\text{PH} = 10^5\)</span>, real roots, and unique peak assignments).</li>
+<li>Stops early once a candidate achieves an RMS energy residual below <code>acceptable_rms_residual_e</code> (default <code>10</code> eV).</li>
+<li><strong>Handling failure:</strong> If no valid assignment meets the criteria, <code>success</code> is set to <code>False</code> and <code>ph2energy</code> returns <code>NaN</code> so failed calibrations are explicit rather than silently producing bogus energies.</li>
+</ul>
+<h3 id="3-stepwise-heuristic-calibration-stepwisecalsteplearn-learn_stepwise_cal">3. Stepwise Heuristic Calibration (<code>StepwiseCalStep.learn</code> / <code>learn_stepwise_cal</code>)</h3>
+<p>Stepwise calibration builds a calibration iteratively, anchoring one or a few peaks at a time and using the evolving calibration to narrow the energy search window for subsequent peaks.</p>
+<ul>
+<li><strong>How it works:</strong></li>
+<li>Takes a <code>plan</code> sequence of <code>(lines, minE, maxE)</code> tuples, where <code>lines</code> can be a line name in <code>mass2.STANDARD_FEATURES</code>, a numeric energy, or a list/tuple of names and/or energies.</li>
+<li>In each iteration, restricts the data to <code>[minE, maxE]</code> (using pulse heights on the first iteration, then the current energy estimate <code>cal(uncalibrated)</code> on later iterations).</li>
+<li>Picks the <code>N</code> highest smoothed-histogram peaks in that window (matching <code>N</code> lines sorted by energy), maps peak positions back to pulse-height space via <code>cal.energy2ph</code> after the first iteration, adds calibration points to <code>EnergyCalibrationMaker</code>, rebuilds the calibration with <code>make_calibration_gain(approximate=False)</code>, and scales the peak-finding smoothing width in energy units using <code>cal.ph2dedph(med_uncal)</code>.</li>
+<li><strong>When to use it:</strong> When peaks are easier to isolate in sequential energy windows than all at once, or when you want to specify explicit <code>[minE, maxE]</code> search ranges per step.</li>
+</ul>
+<h3 id="4-bringing-your-own-calibration-usercalibrationstep">4. Bringing Your Own Calibration (<code>UserCalibrationStep</code>)</h3>
+<p>If you already have an <code>EnergyCalibration</code> object computed outside these built-in peak-finding heuristics, <code>UserCalibrationStep</code> wraps it as a <code>RecipeStep</code>.</p>
+<ul>
+<li><strong>When to use it:</strong> When you fit or construct an <code>EnergyCalibration</code> manually or via a custom workflow and still want it tracked inside a <code>Recipe</code>, applied via <code>calc_from_df</code>, inverted via <code>energy2ph</code>, or inspected with <code>dbg_plot</code> (<code>calibration.plotgain</code>).</li>
+</ul>
+<h3 id="5-line-shape-fitting-multifit-and-multifit_mass_cal">5. Line-Shape Fitting (<code>MultiFit</code> and <code>multifit_mass_cal</code>)</h3>
+<p>Rough calibration methods rely on smoothed histogram peaks and polynomial gain approximations. For higher-precision calibration using detailed fluorescence or highly charged ion (HCI) line shapes, <code>mass2</code> pairs <code>MultiFit</code> with <code>multifit_mass_cal</code>:</p>
+<ul>
+<li><strong>Prerequisite:</strong> <code>multifit_mass_cal</code> expects an existing calibration step operating on the <em>same</em> input column (such as <code>5lagy_dc</code>) so it knows the approximate energy scale when locating lines to fit, along with the index of that prior step (such as <code>-1</code>).</li>
+<li><strong>Line libraries:</strong> Spectral line models can be drawn from <code>mass2.spectra</code> (such as <code>SpectralLine</code> fluorescence lines) or populated from the NIST Atomic Spectral Database (<code>NIST_ASD</code> in <code>mass2.calibration.hci_lines</code> via <code>add_hci_line</code>, <code>add_H_like_lines_from_asd</code>, and <code>add_He_like_lines_from_asd</code>).</li>
+</ul>
+<h2 id="calibration-methods-in-operation">Calibration Methods in Operation</h2>
+<p><strong>Combinatoric Rough Calibration</strong> (<code>RoughCalibrationStep.learn_combinatoric</code>)
+This method smooths a histogram of uncalibrated pulse heights, finds prominent local maxima, and assigns them to target energies by minimizing local-linearity residuals while fitting a polynomial gain curve.</p>
+<pre><code class="language-python">import polars as pl
+import mass2
+from mass2.core.rough_cal import RoughCalibrationStep
+
+use_cal = pl.col("state_label") == "CAL2"
+line_names = ["CKAlpha", "NKAlpha", "OKAlpha", "FeLl", "FeLAlpha", "NiLAlpha", "CuLAlpha"]
+
+step_comb = RoughCalibrationStep.learn_combinatoric(
+    ch=ch,
+    line_names=line_names,
+    uncalibrated_col="5lagy_dc",
+    calibrated_col="energy_5lagy_comb",
+    ph_smoothing_fwhm=6.0,
+    n_extra=5,
+    use_expr=use_cal,
+)
+ch = ch.with_step(step_comb)
+</code></pre>
+<p><strong>Three-Peak Rough Calibration</strong> (<code>RoughCalibrationStep.learn_3peak</code>)
+When you have many candidate peaks or lines and want to screen 3-peak seeds using gain-curve constraints (such as negative gain slope near zero pulse height and real roots) before evaluating a full 2nd-degree polynomial gain fit across all candidate peaks, use learn_3peak.</p>
+<pre><code class="language-python">import polars as pl
+from mass2.core.rough_cal import RoughCalibrationStep
+
+step_3peak = RoughCalibrationStep.learn_3peak(
+    ch=ch,
+    line_names=["CKAlpha", "OKAlpha", "FeLAlpha", "CuLAlpha"],
+    uncalibrated_col="5lagy_dc",
+    calibrated_col="energy_5lagy_3peak",
+    use_expr=pl.col("state_label") == "CAL2",
+    fwhm_pulse_height_units=75.0,
+    n_extra_peaks=10,
+    acceptable_rms_residual_e=10.0,
+)
+ch = ch.with_step(step_3peak)
+</code></pre>
+<p><strong>Stepwise Heuristic Calibration</strong> (<code>StepwiseCalStep.learn</code>)
+Stepwise calibration builds a calibration iteratively according to a plan of (lines, minE, maxE) stages. Each stage searches within an energy window defined by the calibration learned in earlier stages and matches the N most intense peaks in that window to the N specified line names or energies.</p>
+<pre><code class="language-python">import polars as pl
+from mass2.core.rough_cal import StepwiseCalStep
+
+# Each entry is (lines, min_bound, max_bound); bounds are in pulse-height units on
+# iteration 0 and converted via energy2ph on subsequent iterations.
+plan = [
+    ("OKAlpha", None, None),
+    (["FeLAlpha", "CuLAlpha"], 600.0, None),
+]
+
+step_stepwise = StepwiseCalStep.learn(
+    ch=ch,
+    plan=plan,
+    uncalibrated_col="5lagy_dc",
+    calibrated_col="energy_5lagy_stepwise",
+    fwhm_pulse_height_units=75.0,
+    use_expr=pl.col("state_label") == "CAL2",
+)
+ch = ch.with_step(step_stepwise)
+</code></pre>
+<p><strong>Line-Shape Fitting Calibration</strong> (<code>MultiFit</code> + <code>multifit_mass_cal</code>)
+To refine a rough calibration with full fluorescence/spectral line models, configure a mass2.MultiFit object with your target lines and pass the index of the prior calibration step for the same input column (5lagy_dc) into ch.multifit_mass_cal(...).</p>
+<pre><code class="language-python">import polars as pl
+import mass2
+
+multifit = mass2.MultiFit(
+    default_fit_width=80,
+    default_use_expr=(pl.col("state_label") == "CAL2"),
+    default_bin_size=0.3,
+)
+line_names = ["CKAlpha", "NKAlpha", "OKAlpha", "FeLl", "FeLAlpha", "NiLAlpha", "CuLAlpha"]
+dhigh = {"CuLAlpha": 12, "NiLAlpha": 12}
+
+for line in line_names:
+    multifit = multifit.with_line(line, dhi=dhigh.get(line, None))
+
+# Assumes step -1 is a calibration from "5lagy_dc" into energy
+ch = ch.multifit_mass_cal(multifit, -1, "energy_5lagy_best")
+</code></pre>
+<p><strong>User-Supplied Calibration</strong> (<code>UserCalibrationStep</code>)
+If you already have an <code>EnergyCalibration</code> object (for example, built externally or via <code>EnergyCalibrationMaker</code>) and want to apply it as a repeatable recipe step, wrap it in a <code>UserCalibrationStep</code>.</p>
+<pre><code class="language-python">import polars as pl
+import mass2
+from mass2.core.rough_cal import UserCalibrationStep
+
+# Find set of pulse heights, energies, names, and uncertainties on PH and energy.
+# Build calibration using `cal: mass2.calibration.EnergyCalibrationMaker`
+maker = mass2.calibration.EnergyCalibrationMaker(...)
+cal = maker.make_calibration_gain(approximate=True)
+ch = ch.with_user_calibration(cal)
+</code></pre>
+<hr/>
+<h2 id="practical-workflow-tips">Practical Workflow Tips</h2>
+<ul>
+<li><strong>Pair drift correction with calibration:</strong> Applying drift correction (such as <code>driftcorrect</code> using <code>pretrig_mean</code>) before calibrating filtered pulse heights (such as <code>5lagy_dc</code>) reduces gain smearing caused by baseline/temperature drift.</li>
+<li><strong>Inspect diagnostics before trimming:</strong> Use <code>step.dbg_plot(ch.df)</code> on a representative channel to verify peak assignments and gain residuals while developing your analysis.</li>
+<li><strong>Trim dead-end calibration steps for replay:</strong> If you run an exploratory rough calibration (for example, on <code>pulse_rms</code> or an initial pass) before a final calibration step, <code>Recipe.trim_dead_ends(required_fields=..., drop_debug=True)</code> removes steps not needed to compute your required output columns and strips heavy debug objects before saving a recipe for replay on new data.</li>
+<li><strong>Model instrument efficiency separately from energy calibration:</strong> Energy calibration converts pulse height to measured energy (<span class="arithmatex">\(\text{eV}\)</span>); to infer source intensity or line ratios from measured spectra, use <code>mass2.materials.FilterStack</code> (and subclasses like <code>AlFilmWithOxide</code>, <code>AlFilmWithPolymer</code>, or <code>LEX_HT</code>) to model absorber efficiency and filter/window transmission.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../noise_modeling/" class="btn btn-neutral float-left" title="Noise modeling"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../fluorescence/" class="btn btn-neutral float-right" title="Atomic fluorescence">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../noise_modeling/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../fluorescence/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/katex.min.js"></script>
+      <script src="https://unpkg.com/katex@0/dist/contrib/auto-render.min.js"></script>
+      <script src="../javascripts/katex.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

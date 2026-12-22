@@ -63,6 +63,10 @@
                 <li class="toctree-l1"><a class="reference internal" href="demo_plot/">Demo plot</a>
                 </li>
               </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="api_changes/">API changes</a>
+                </li>
+              </ul>
               <p class="caption"><span class="caption-text">Optimal filtering and related topics</span></p>
               <ul>
                   <li class="toctree-l1"><a class="reference internal" href="filtering/">Optimal filtering</a>
@@ -70,8 +74,10 @@
                   <li class="toctree-l1"><a class="reference internal" href="noise_modeling/">Noise modeling</a>
                   </li>
               </ul>
-              <p class="caption"><span class="caption-text">Fluorescence lines</span></p>
+              <p class="caption"><span class="caption-text">Emission lines and calibration</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="energy_calibration/">Energy calibration</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="fluorescence/">Atomic fluorescence</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="line_fitting/">Line fitting</a>
@@ -85,6 +91,8 @@
               </ul>
               <p class="caption"><span class="caption-text">Digging deeper</span></p>
               <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="multiprocessing_guide/">Multiprocessing</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="LJHfiles/">LJH file format</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="docstrings/">Core docstrings</a>
@@ -131,9 +139,11 @@
 <ul>
 <li>Analyze data from one or multiple detectors at one time.</li>
 <li>Analyze data from one or more raw pulse data files per detector.</li>
-<li>Analyze a fixed dataset taken in the past, or perform "online" analysis of a dataset still being acquired.</li>
+<li>Analyze a fixed dataset taken in the past, or perform "online" analysis of a dataset still being acquired (online analysis is still under active development).</li>
 <li>Analyze data from time-division multiplexed (TDM) and microwave-multiplexed (µMUX) systems.</li>
+<li>Easily run heavy single-channel analysis tasks in parallel on multiple CPUs.</li>
 <li>Compute and apply "optimal filters" of various types.</li>
+<li>Determine and apply energy calibration curves.</li>
 </ul>
 <p>With or without raw pulse records, further analysis tasks that Mass helps with include:</p>
 <ul>
@@ -151,6 +161,7 @@
 <li><a href="https://lmfit.github.io/lmfit-py/">LMFIT</a>. Convenient non-linear curve fitting.</li>
 </ol>
 <p>A particularly important change is that Mass 2 leverages Pola.rs for data organization. Therefore, for a critical portion of the code, the larger open-source software community provides the documentation, bug fixes, and testing.</p>
+<p>For changes to the MASS2 API, see <a href="api_changes/">API changes</a></p>
 <h3 id="regenerating-documentation">Regenerating documentation</h3>
 <pre><code class="language-bash"># To serve a local copy on port 8000 at `localhost:8000/mass2`
 mkdocs serve
@@ -209,5 +220,5 @@ mkdocs gh-deploy
 
 <!--
 MkDocs version : 1.6.1
-Build Date UTC : 2026-12-09 04:15:35.186138+00:00
+Build Date UTC : 2026-12-22 22:03:26.179140+00:00
 -->
