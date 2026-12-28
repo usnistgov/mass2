@@ -213,6 +213,21 @@ def test_mix_ljh_arrow_writes_timeorder_stream(tmp_path: Path) -> None:
     assert {"pulse", "subframecount", "timestamp", "channel_number"}.issubset(set(table.schema.names))
 
 
+def test_mix_ljh_arrow_skips_periods_without_pulses(tmp_path: Path) -> None:
+    """A gap in the data longer than ``--period`` produces no file, and the conversion goes on after it."""
+    args = _make_args(tmp_path, mix=True, period=0.05, batch=0.02)
+    Path(args.output).mkdir(parents=True, exist_ok=True)
+    ljh = FakeLJHFile.open(Path(args.base_dir) / "run001_chan0.ljh")
+    ljh._mmap["subframecount"][-1] += 500_000  # 0.5 s later, ten periods
+
+    af.mix_ljh_arrow({0: ljh}, args)  # ty: ignore[invalid-argument-type]
+
+    files = sorted(Path(args.output).glob("*.arrows_timeorder"))
+    assert [f.name for f in files] == ["run001_0000.arrows_timeorder", "run001_0001.arrows_timeorder"]
+    counts = [n for f in files for n in pl.read_ipc_stream(f)["subframecount"]]
+    assert counts == ljh._mmap["subframecount"].tolist()
+
+
 def test_main_ljh2arrow_cli(tmp_path: Path) -> None:
     base_dir = tmp_path / "in"
     out_dir = tmp_path / "out"
