@@ -663,6 +663,7 @@ def mix_ljh_arrow(ljhfiles: dict[int, LJHFile], args: argparse.Namespace) -> Non
         # Write the Arrow IPC file, one batch at a time, and prepare for next iteration.
         # Guard against having no batches--if none, move to the next subframe range.
         if len(all_batches) == 0:
+            first_subframe = batch_first_subframe
             continue
 
         first_table = all_batches[0].to_arrow()
